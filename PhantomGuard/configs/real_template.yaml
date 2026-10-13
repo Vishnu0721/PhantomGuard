@@ -1,0 +1,93 @@
+# Template for the OFFICIAL challenge dataset.
+# 1. Put the supplied files in data/raw/ (never edit them).
+# 2. Map each canonical column to the real column name below.
+# 3. Copy the official evaluate.py to the project root (unchanged) and set evaluation.official_evaluator_args.
+# 4. Run:  python scripts/run_pipeline.py --config configs/real.yaml
+
+dataset:
+  name: official
+  is_synthetic: false
+  base_dir: data/raw
+  files:
+    sales:
+      path: sales.csv
+      columns: {date: date, store_id: store_id, sku_id: sku_id, units_sold: units_sold}
+    inventory:
+      path: inventory.csv
+      columns: {date: date, store_id: store_id, sku_id: sku_id, on_hand: on_hand}
+    promotions:
+      path: promotions.csv
+      format: intervals
+      columns: {sku_id: sku_id, store_id: store_id, start_date: start_date, end_date: end_date, discount_pct: discount_pct}
+    holidays:
+      path: null                 # set if a holiday file is supplied
+      columns: {date: date, holiday_name: holiday_name}
+    stores:
+      path: stores.csv
+      columns: {store_id: store_id, size_sqft: size_sqft, format: format, city_tier: city_tier, city: city}
+    products:
+      path: null                 # set if a product master (names / prices) is supplied
+      columns: {sku_id: sku_id, product_name: product_name, category: category, unit_price: unit_price}
+  inventory_timing: end_of_day   # CHECK against the data documentation
+  duplicate_policy: first
+  labels:
+    hidden_eval_path: null       # never point this at hidden labels you are not allowed to read
+    training_labels_path: null
+    synthetic_events_path: null
+
+splits:
+  train_end: "YYYY-MM-DD"
+  val_end: "YYYY-MM-DD"
+  test_end: "YYYY-MM-DD"
+  warmup_days: 28
+
+eligibility:
+  min_on_hand: 1
+  require_sales_observed: true
+  candidate_min_zero_streak: 1
+
+demand:
+  model: auto
+  base_window_days: 56
+  min_history_days: 7
+  min_expected: 0.001
+  slow_mover_rate: 0.3
+  fast_mover_rate: 2.0
+  lgbm_max_train_rows: 1500000
+
+closure:
+  min_fast_skus: 5
+  zero_share_threshold: 0.7
+
+ranking:
+  top_k: 20
+  primary_detector: hybrid       # hybrid | statistical | supervised | rule | auto (auto favours supervised)
+
+training:
+  inject_series_fraction: 0.15
+  inject_max_series: 3000
+  episode_min_days: 5
+  episode_max_days: 35
+  min_base_rate: 0.2
+  negative_sample_series: 3000
+  reliable_negative_max_surprise: 2.0
+  seed: 42
+
+evaluation:
+  precision_mode: per_prediction_count
+  official_evaluator_path: evaluate.py
+  official_evaluator_args: ["--predictions", "{predictions}"]
+
+export:
+  path: outputs/submission/predictions_for_evaluator.csv
+  columns: {date: date, store_id: store_id, sku_id: sku_id, rank: rank, score: risk_score}
+
+revenue:
+  forward_horizon_days: 7
+  recovery_rate: 0.5
+  inspection_minutes: 3
+  staff_cost_per_hour: 150
+  currency: INR
+
+app:
+  audit_db: data/app/audit.db

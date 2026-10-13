@@ -1,0 +1,209 @@
+"""End-to-end pipeline: load -> validate -> panel -> demand + features -> injection + supervised
+training -> scoring -> ranking + reasons + causes + revenue -> evaluation -> export."""
+from __future__ import annotations
+
+import pickle
+import time
+from datetime import datetime
+
+import numpy as np
+import pandas as pd
+
+from .anomaly_detection import available_detectors, score_all
+from .cause_analysis import add_possible_cause, synthetic_cause_agreement
+from .config import Paths, label_path, load_config
+from .data_loader import dataset_is_synthetic, load_all, load_training_labels
+from .data_validation import validate, write_report
+from .evaluation import (comparison_table, daily_precision, evaluate_detectors, injected_truth,
+                         load_hidden_labels)
+from .explain import add_reason_codes, model_drivers
+from .feature_engineering import build_features
+from .injection import inject_episodes
+from .preprocessing import build_panel
+from .ranking import rank_top_k
+from .revenue_estimation import add_revenue_columns, summarize
+from .train_model import train_supervised
+from .utils import get_logger, write_json
+
+log = get_logger()
+
+PANEL_COLS = ["date", "store_id", "sku_id", "product_name", "category", "unit_price", "units_sold",
+              "sales_observed", "on_hand", "inventory_valid", "inferred_receipt", "promo_flag", "discount_pct",
+              "holiday_flag", "closure_flag", "zero_streak", "streak_start_date", "expected_units",
+              "expected_units_in_streak", "base_rate", "velocity_band", "surprise", "peer_ratio_7",
+              "store_zero_share", "trend_ratio", "stock_unchanged_days", "days_since_receipt", "eligible",
+              "candidate", "split", "est_value_missed"]
+
+
+def choose_primary(cfg: dict, dev: dict, detectors: list[str]) -> str:
+    want = cfg["ranking"].get("primary_detector", "auto")
+    if want != "auto":
+        if want not in detectors:
+            raise ValueError(f"primary_detector '{want}' not available ({detectors})")
+        return want
+    pool = [d for d in ("hybrid", "supervised", "statistical") if d in dev]
+    return max(pool, key=lambda d: dev[d]["precision_at_k_per_prediction_count"]) if pool else "statistical"
+
+
+def export_predictions(alerts: pd.DataFrame, cfg: dict, path) -> None:
+    ex = cfg["export"]["columns"]
+    out = alerts[list(ex.values())].copy()
+    out.columns = list(ex.keys())
+    out["date"] = pd.to_datetime(out["date"]).dt.strftime("%Y-%m-%d")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    out.to_csv(path, index=False)
+
+
+def run(config_path=None, skip_supervised: bool = False) -> dict:
+    t0 = time.time()
+    cfg = load_config(config_path)
+    paths = Paths.from_config(cfg).ensure()
+    k = int(cfg["ranking"]["top_k"])
+
+    tables = load_all(cfg)
+    synthetic = dataset_is_synthetic(cfg, tables)
+    report = validate(tables, cfg)
+    write_report(report, paths.reports)
+    if report["status"] == "error":
+        raise RuntimeError("Data validation failed; see reports/data_validation.md")
+    panel = build_panel(tables, cfg)
+
+    log.info("Fitting demand models and building features")
+    feats, demand_state = build_features(panel, cfg)
+
+    # ---- supervised detector on injected episodes ----
+    model, model_info, dev = None, {"status": "skipped"}, {}
+    if not skip_supervised:
+        d0 = panel["date"].min() + pd.Timedelta(days=int(cfg["splits"]["warmup_days"]) + 7)
+        windows = {"train": (d0.strftime("%Y-%m-%d"), cfg["splits"]["train_end"]),
+                   "val": ((pd.Timestamp(cfg["splits"]["train_end"]) + pd.Timedelta(days=1)).strftime("%Y-%m-%d"),
+                           cfg["splits"]["val_end"])}
+        p_inj, episodes = inject_episodes(panel[panel["date"] <= pd.Timestamp(cfg["splits"]["val_end"])], cfg, windows)
+        inj_feats, _ = build_features(p_inj, cfg, demand_state)
+        inj_feats["inj_label"] = p_inj["inj_label"].to_numpy()
+        model, model_info = train_supervised(inj_feats, cfg, load_training_labels(cfg))
+        score_all(inj_feats, model)
+        dets = available_detectors(inj_feats)
+        dev = evaluate_detectors(inj_feats, injected_truth(inj_feats), dets, k, split="val", by_band=False)
+        episodes.to_csv(paths.reports / "injected_episodes.csv", index=False)
+        del inj_feats, p_inj
+
+    # ---- score the real (un-injected) panel ----
+    score_all(feats, model)
+    detectors = available_detectors(feats)
+    primary = choose_primary(cfg, dev, detectors)
+    log.info("Detectors: %s | primary: %s", detectors, primary)
+
+    version = datetime.now().strftime("pg-%Y%m%d-%H%M%S")
+    extra = ["risk_rule", "risk_statistical"] + [c for c in ("risk_supervised", "risk_hybrid") if c in feats.columns]
+    alerts = rank_top_k(feats, primary, k, extra_cols=extra)
+    alerts = add_reason_codes(alerts)
+    alerts = add_possible_cause(alerts)
+    alerts = add_revenue_columns(alerts, cfg)
+    if model is not None and primary in ("supervised", "hybrid") and len(alerts):
+        idx = feats.index[feats["candidate"]]
+        key = alerts[["date", "store_id", "sku_id"]]
+        sub = feats.loc[idx]
+        sub_key = pd.MultiIndex.from_arrays([sub["date"], sub["store_id"].astype(str), sub["sku_id"].astype(str)])
+        pos = sub_key.get_indexer(pd.MultiIndex.from_frame(key))
+        alerts["model_drivers"] = model_drivers(model, sub.iloc[pos])
+    alerts["model_version"] = version
+    alerts["is_synthetic"] = int(synthetic)
+    alerts.to_parquet(paths.processed / "alerts.parquet", index=False)
+
+    # all-detector top-K for comparison pages and per-detector prediction files
+    for det in detectors:
+        a = alerts if det == primary else rank_top_k(feats, det, k)
+        export_predictions(a[a["split"] == "test"], cfg, paths.predictions / f"test_top{k}_{det}.csv")
+    test_alerts = alerts[alerts["split"] == "test"]
+    export_path = paths.root / cfg["export"]["path"]
+    export_predictions(test_alerts, cfg, export_path)
+    test_alerts.head(200).to_csv(paths.outputs / "daily_alerts_example.csv", index=False)
+
+    # ---- evaluation with hidden labels (after predictions are fixed) ----
+    evaluation = {"available": False}
+    truth = load_hidden_labels(cfg)
+    if truth is not None:
+        res = evaluate_detectors(feats, truth, detectors, k, split="test")
+        evaluation = {"available": True, "split": "test", "results": res, "synthetic": synthetic}
+        daily_precision(feats, truth, detectors, k, "test").to_csv(paths.reports / "daily_precision_test.csv", index=False)
+        events_path = label_path(cfg, "synthetic_events_path")
+        if synthetic and events_path is not None and events_path.exists():
+            events = pd.read_csv(events_path)
+            evaluation["cause_hint_check_SYNTHETIC"] = synthetic_cause_agreement(test_alerts, events)
+        # value of alerts that hit a labelled phantom (synthetic benchmark only when synthetic)
+        pos = set(zip(truth["date"].to_numpy(), truth["store_id"], truth["sku_id"]))
+        hit = np.array([(d, s, q) in pos for d, s, q in zip(test_alerts["date"].to_numpy(), test_alerts["store_id"],
+                                                             test_alerts["sku_id"])])
+        evaluation["primary_test_hits_estimated_recoverable"] = float(test_alerts.loc[hit, "recoverable_next_h"].sum())
+
+    revenue = {"test_period": summarize(test_alerts, cfg), "all_periods": summarize(alerts, cfg)}
+
+    # ---- persist ----
+    keep = [c for c in PANEL_COLS + [f"score_{d}" for d in detectors] + [f"risk_{d}" for d in detectors]
+            if c in feats.columns]
+    feats[keep].to_parquet(paths.scored_panel, index=False)
+    with open(paths.models / "demand_state.pkl", "wb") as fh:
+        pickle.dump(demand_state, fh)
+    if model is not None:
+        with open(paths.models / "supervised.pkl", "wb") as fh:
+            pickle.dump(model, fh)
+
+    meta = {
+        "model_version": version, "created_at": datetime.now().isoformat(timespec="seconds"),
+        "config": cfg["_path"], "dataset": cfg["dataset"]["name"], "synthetic": synthetic,
+        "top_k": k, "primary_detector": primary, "detectors": detectors,
+        "splits": cfg["splits"], "precision_mode": cfg["evaluation"]["precision_mode"],
+        "demand_model": {"choice": demand_state["choice"], "comparison": demand_state["comparison"],
+                         "dispersion": demand_state["dispersion"]},
+        "supervised": model_info, "dev_validation_injected": dev, "evaluation": evaluation, "revenue": revenue,
+        "data_summary": report["summary"], "runtime_seconds": round(time.time() - t0, 1),
+    }
+    write_json(meta, paths.metadata)
+    write_json(evaluation, paths.reports / "evaluation.json")
+    _write_evaluation_md(meta, paths, k)
+    log.info("Pipeline finished in %.1fs. Primary detector: %s", time.time() - t0, primary)
+    return meta
+
+
+def _write_evaluation_md(meta: dict, paths: Paths, k: int) -> None:
+    lines = ["# PhantomGuard evaluation report", ""]
+    if meta["synthetic"]:
+        lines += ["> **SYNTHETIC BENCHMARK.** All numbers below come from locally generated synthetic data. "
+                  "They are not official challenge results and must not be presented as real-world performance.", ""]
+    lines += [f"- Model version: `{meta['model_version']}`", f"- Primary detector: **{meta['primary_detector']}**",
+              f"- Splits: train <= {meta['splits']['train_end']}, validation <= {meta['splits']['val_end']}, "
+              f"test <= {meta['splits']['test_end']}", ""]
+    dm = meta["demand_model"]
+    lines += ["## Demand estimation (validation split, Poisson deviance - lower is better)", ""]
+    for name, v in dm["comparison"].items():
+        lines.append(f"- {name}: deviance {v.get('val_poisson_deviance', float('nan')):.4f}, "
+                     f"MAE {v.get('val_mae', float('nan')):.3f}" if "error" not in v else f"- {name}: unavailable")
+    lines += [f"- Used: **{dm['choice']}**", ""]
+    if meta["dev_validation_injected"]:
+        lines += ["## Development validation on injected episodes (validation split, no hidden labels)", "",
+                  "Real unlabelled phantoms count as false positives here, so precision is understated. "
+                  "The supervised detector was trained on episodes from the same injection process, which favours it.",
+                  "", comparison_table(meta["dev_validation_injected"], k), ""]
+    ev = meta["evaluation"]
+    if ev.get("available"):
+        title = "Synthetic hidden-label test" if meta["synthetic"] else "Hidden-label test"
+        lines += [f"## {title} (test split, top-{k} per store-day)", "", comparison_table(ev["results"], k), ""]
+        lines += ["Velocity-band hit rates (primary detector):", ""]
+        for band, v in ev["results"][meta["primary_detector"]].get("by_velocity_band", {}).items():
+            lines.append(f"- {band}: {v['alerts']} alerts, hit rate {v['hit_rate']:.3f}")
+        lines.append("")
+    else:
+        lines += ["## Hidden-label test", "", "No hidden evaluation labels configured; run the official evaluator on "
+                  "`outputs/submission/predictions_for_evaluator.csv`.", ""]
+    rv = meta["revenue"]["test_period"]
+    lines += ["## Revenue-at-risk estimate (test period, primary detector)", "",
+              f"- Unique incidents flagged: {rv['unique_incidents']:,} from {rv['alerts']:,} alerts",
+              f"- Estimated value missed to date: {rv['currency']} {rv['estimated_value_missed_to_date']:,.0f}",
+              f"- Estimated recoverable over next {rv['assumptions']['forward_horizon_days']} days "
+              f"(recovery rate {rv['assumptions']['recovery_rate']}): {rv['currency']} "
+              f"{rv['estimated_recoverable_next_horizon']:,.0f}",
+              f"- Inspection effort: {rv['inspection_hours']:,.0f} staff-hours "
+              f"({rv['currency']} {rv['inspection_cost_total']:,.0f})",
+              f"- {rv['note']}", ""]
+    (paths.reports / "evaluation.md").write_text("\n".join(lines), encoding="utf-8")

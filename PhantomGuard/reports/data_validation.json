@@ -1,0 +1,132 @@
+{
+  "status": "ok",
+  "summary": {
+    "sales_rows": 272423,
+    "inventory_rows": 273000,
+    "date_min": "2025-01-01",
+    "date_max": "2026-06-30",
+    "days": 546,
+    "stores": 5,
+    "skus": 100,
+    "series": 500,
+    "full_grid_rows": 273000,
+    "inventory_timing": "end_of_day",
+    "synthetic": true
+  },
+  "checks": [
+    {
+      "check": "sales: required columns",
+      "severity": "ok",
+      "count": 0,
+      "detail": "missing: []"
+    },
+    {
+      "check": "sales: unparseable dates",
+      "severity": "ok",
+      "count": 0,
+      "detail": "rows with invalid date"
+    },
+    {
+      "check": "sales: duplicate keys",
+      "severity": "warning",
+      "count": 273,
+      "detail": "resolved with duplicate_policy='first'"
+    },
+    {
+      "check": "inventory: required columns",
+      "severity": "ok",
+      "count": 0,
+      "detail": "missing: []"
+    },
+    {
+      "check": "inventory: unparseable dates",
+      "severity": "ok",
+      "count": 0,
+      "detail": "rows with invalid date"
+    },
+    {
+      "check": "inventory: duplicate keys",
+      "severity": "ok",
+      "count": 0,
+      "detail": "resolved with duplicate_policy='first'"
+    },
+    {
+      "check": "sales: non-numeric or null units",
+      "severity": "ok",
+      "count": 0,
+      "detail": "treated as missing (not zero)"
+    },
+    {
+      "check": "sales: negative units (returns?)",
+      "severity": "ok",
+      "count": 0,
+      "detail": "treated as missing for demand estimation"
+    },
+    {
+      "check": "inventory: non-numeric or null on_hand",
+      "severity": "ok",
+      "count": 0,
+      "detail": "row not eligible for recommendation"
+    },
+    {
+      "check": "inventory: negative on_hand",
+      "severity": "warning",
+      "count": 49,
+      "detail": "invalid record; row not eligible for recommendation"
+    },
+    {
+      "check": "sales rows missing vs full daily grid",
+      "severity": "warning",
+      "count": 850,
+      "detail": "missing sales stay NaN (sales_observed=False); never converted to zero"
+    },
+    {
+      "check": "inventory rows missing vs full daily grid",
+      "severity": "ok",
+      "count": 0,
+      "detail": "missing inventory stays NaN; row not eligible"
+    },
+    {
+      "check": "sales rows without inventory record",
+      "severity": "ok",
+      "count": 0,
+      "detail": "kept; not eligible"
+    },
+    {
+      "check": "stores: ids in inventory missing from master",
+      "severity": "ok",
+      "count": 0,
+      "detail": "examples: []"
+    },
+    {
+      "check": "stores: duplicate ids in master",
+      "severity": "ok",
+      "count": 0,
+      "detail": ""
+    },
+    {
+      "check": "products: ids in inventory missing from master",
+      "severity": "ok",
+      "count": 0,
+      "detail": "examples: []"
+    },
+    {
+      "check": "products: duplicate ids in master",
+      "severity": "ok",
+      "count": 0,
+      "detail": ""
+    },
+    {
+      "check": "promotions: end before start",
+      "severity": "ok",
+      "count": 0,
+      "detail": "rows ignored"
+    },
+    {
+      "check": "promotions: unknown SKU",
+      "severity": "ok",
+      "count": 0,
+      "detail": "rows ignored"
+    }
+  ]
+}

@@ -1,0 +1,103 @@
+# PhantomGuard configuration for the SYNTHETIC development dataset.
+# Copy configs/real_template.yaml for the official challenge files and edit paths / column names there.
+
+dataset:
+  name: synthetic-dev
+  is_synthetic: true
+  base_dir: data/synthetic
+  synthetic_size: {skus: 100, stores: 5}
+  # Canonical column name -> column name in the source file.
+  files:
+    sales:
+      path: sales.csv
+      columns: {date: date, store_id: store_id, sku_id: sku_id, units_sold: units_sold}
+    inventory:
+      path: inventory.csv
+      columns: {date: date, store_id: store_id, sku_id: sku_id, on_hand: on_hand_eod}
+    promotions:
+      path: promotions.csv
+      format: intervals          # intervals (start/end rows) or daily (one row per date)
+      columns: {sku_id: sku_id, store_id: store_id, start_date: start_date, end_date: end_date, discount_pct: discount_pct}
+    holidays:
+      path: holidays.csv
+      columns: {date: date, holiday_name: holiday_name}
+    stores:
+      path: stores.csv
+      columns: {store_id: store_id, size_sqft: size_sqft, format: format, city_tier: city_tier, city: city}
+    products:
+      path: products.csv
+      columns: {sku_id: sku_id, product_name: product_name, category: category, unit_price: unit_price}
+  # Whether recorded stock is measured at the end or the beginning of each day.
+  inventory_timing: end_of_day
+  duplicate_policy: first        # first | last | mean
+  labels:
+    # Hidden evaluation labels. Read ONLY by src/evaluation.py, never by features or training.
+    hidden_eval_path: labels/ground_truth_SYNTHETIC.csv
+    # Optional legitimately supplied training labels (same format). null = not available.
+    training_labels_path: null
+    # Synthetic-only event log used to sanity-check the "possible cause" feature.
+    synthetic_events_path: labels/events_SYNTHETIC.csv
+
+splits:
+  train_end: "2025-12-31"
+  val_end: "2026-03-31"
+  test_end: "2026-06-30"
+  warmup_days: 28
+
+eligibility:
+  # A SKU-store-day can be recommended only if recorded stock is positive and sales were observed.
+  min_on_hand: 1
+  require_sales_observed: true
+  candidate_min_zero_streak: 1
+
+demand:
+  model: auto                    # auto | statistical | lightgbm
+  base_window_days: 56
+  min_history_days: 7
+  min_expected: 0.001
+  slow_mover_rate: 0.3           # units/day below which a SKU-store is "slow"
+  fast_mover_rate: 2.0
+  lgbm_max_train_rows: 1500000
+
+closure:
+  min_fast_skus: 5
+  zero_share_threshold: 0.7
+
+ranking:
+  top_k: 20
+  # hybrid | statistical | supervised | rule | auto
+  # auto picks the best detector on injected development episodes, which is biased towards the
+  # supervised model (trained on the same injection process), so hybrid is the default.
+  primary_detector: hybrid
+
+training:
+  inject_series_fraction: 0.35
+  inject_max_series: 3000
+  episode_min_days: 5
+  episode_max_days: 35
+  min_base_rate: 0.2
+  negative_sample_series: 3000
+  reliable_negative_max_surprise: 2.0   # un-injected rows above this are not used as negatives
+  seed: 42
+
+evaluation:
+  # How Precision@20 is averaged until the official evaluate.py is available:
+  #   per_prediction_count: hits / number of alerts issued for that store-day
+  #   fixed_k:              hits / 20 for every store-day
+  precision_mode: per_prediction_count
+  official_evaluator_path: evaluate.py     # relative to project root; used only if it exists
+  official_evaluator_args: ["--predictions", "{predictions}"]
+
+export:
+  path: outputs/submission/predictions_for_evaluator.csv
+  columns: {date: date, store_id: store_id, sku_id: sku_id, rank: rank, score: risk_score}
+
+revenue:
+  forward_horizon_days: 7        # demand window assumed recoverable once a shelf is fixed
+  recovery_rate: 0.5             # ASSUMPTION: share of forward demand actually recovered
+  inspection_minutes: 3          # ASSUMPTION
+  staff_cost_per_hour: 150       # ASSUMPTION, INR
+  currency: INR
+
+app:
+  audit_db: data/app/audit.db

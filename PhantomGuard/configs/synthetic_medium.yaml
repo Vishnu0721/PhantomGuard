@@ -1,0 +1,18 @@
+# Larger SYNTHETIC benchmark (400 SKUs x 10 stores). With ~12 phantoms per store-day, Precision@20
+# is not capped by the small assortment, so detector differences are visible.
+#   python scripts/generate_synthetic.py --config configs/synthetic_medium.yaml
+#   python scripts/run_pipeline.py --config configs/synthetic_medium.yaml
+extends: synthetic.yaml
+
+output_root: runs/synthetic_medium
+
+dataset:
+  name: synthetic-medium
+  base_dir: data/synthetic_medium
+  synthetic_size: {skus: 400, stores: 10}
+
+training:
+  inject_series_fraction: 0.15
+
+app:
+  audit_db: runs/synthetic_medium/data/app/audit.db

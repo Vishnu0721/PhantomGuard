@@ -1,0 +1,27 @@
+# Palette follows the wIoT portal (https://my.wiot.app/): slate-50 canvas, white surfaces,
+# slate borders, brand blue #2563eb. Users can switch to Streamlit's Dark theme from Settings.
+[theme]
+base = "light"
+primaryColor = "#2563EB"
+backgroundColor = "#F8FAFC"
+secondaryBackgroundColor = "#F1F5F9"
+textColor = "#0F172A"
+linkColor = "#2563EB"
+borderColor = "#E2E8F0"
+showWidgetBorder = true
+baseRadius = "12px"
+font = "sans serif"
+headingFontWeights = [800, 700, 700, 600, 600, 600]
+
+[theme.sidebar]
+backgroundColor = "#FFFFFF"
+secondaryBackgroundColor = "#EFF6FF"
+textColor = "#0F172A"
+primaryColor = "#2563EB"
+borderColor = "#E2E8F0"
+
+[server]
+headless = true
+
+[browser]
+gatherUsageStats = false

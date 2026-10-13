@@ -1,0 +1,177 @@
+{
+  "available": true,
+  "split": "test",
+  "results": {
+    "rule": {
+      "store_days_with_alerts": 454,
+      "alerts": 9080,
+      "hits": 1570,
+      "precision_at_k_per_prediction_count": 0.17290748898678415,
+      "precision_at_k_fixed_k": 0.17290748898678415,
+      "positive_rows": 1928,
+      "recall_at_k": 0.8143153526970954,
+      "episodes": 188,
+      "event_recall": 0.3191489361702128,
+      "event_recall_episodes_ge_3_days": 0.9666666666666667,
+      "detection_delay_median_days": 2.0,
+      "detection_delay_mean_days": 2.3,
+      "pr_auc_candidates": 0.5225766031493609,
+      "candidate_positive_rate": 0.08003083340890542,
+      "positives_reachable_as_candidates": 0.9154564315352697,
+      "precision_at_k_ceiling": 0.19438325991189428,
+      "event_recall_reachable": 0.4225352112676056,
+      "by_velocity_band": {
+        "fast": {
+          "alerts": 777,
+          "hit_rate": 0.8944658944658944
+        },
+        "medium": {
+          "alerts": 5027,
+          "hit_rate": 0.15914064054107818
+        },
+        "slow": {
+          "alerts": 3276,
+          "hit_rate": 0.022893772893772892
+        }
+      }
+    },
+    "statistical": {
+      "store_days_with_alerts": 454,
+      "alerts": 9080,
+      "hits": 1648,
+      "precision_at_k_per_prediction_count": 0.1814977973568282,
+      "precision_at_k_fixed_k": 0.1814977973568282,
+      "positive_rows": 1928,
+      "recall_at_k": 0.8547717842323651,
+      "episodes": 188,
+      "event_recall": 0.5372340425531915,
+      "event_recall_episodes_ge_3_days": 0.9666666666666667,
+      "detection_delay_median_days": 1.0,
+      "detection_delay_mean_days": 1.306930693069307,
+      "pr_auc_candidates": 0.8535840120628732,
+      "candidate_positive_rate": 0.08003083340890542,
+      "positives_reachable_as_candidates": 0.9154564315352697,
+      "precision_at_k_ceiling": 0.19438325991189428,
+      "event_recall_reachable": 0.7112676056338029,
+      "by_velocity_band": {
+        "fast": {
+          "alerts": 1730,
+          "hit_rate": 0.43872832369942194
+        },
+        "medium": {
+          "alerts": 6411,
+          "hit_rate": 0.13227265637186086
+        },
+        "slow": {
+          "alerts": 939,
+          "hit_rate": 0.043663471778487756
+        }
+      }
+    },
+    "supervised": {
+      "store_days_with_alerts": 454,
+      "alerts": 9080,
+      "hits": 1648,
+      "precision_at_k_per_prediction_count": 0.1814977973568282,
+      "precision_at_k_fixed_k": 0.1814977973568282,
+      "positive_rows": 1928,
+      "recall_at_k": 0.8547717842323651,
+      "episodes": 188,
+      "event_recall": 0.4787234042553192,
+      "event_recall_episodes_ge_3_days": 0.9666666666666667,
+      "detection_delay_median_days": 1.0,
+      "detection_delay_mean_days": 1.0444444444444445,
+      "pr_auc_candidates": 0.7701232159642133,
+      "candidate_positive_rate": 0.08003083340890542,
+      "positives_reachable_as_candidates": 0.9154564315352697,
+      "precision_at_k_ceiling": 0.19438325991189428,
+      "event_recall_reachable": 0.6338028169014085,
+      "by_velocity_band": {
+        "fast": {
+          "alerts": 1413,
+          "hit_rate": 0.535031847133758
+        },
+        "medium": {
+          "alerts": 6476,
+          "hit_rate": 0.13063619518221123
+        },
+        "slow": {
+          "alerts": 1191,
+          "hit_rate": 0.038623005877413935
+        }
+      }
+    },
+    "hybrid": {
+      "store_days_with_alerts": 454,
+      "alerts": 9080,
+      "hits": 1653,
+      "precision_at_k_per_prediction_count": 0.18204845814977974,
+      "precision_at_k_fixed_k": 0.18204845814977974,
+      "positive_rows": 1928,
+      "recall_at_k": 0.8573651452282157,
+      "episodes": 188,
+      "event_recall": 0.5425531914893617,
+      "event_recall_episodes_ge_3_days": 0.9833333333333333,
+      "detection_delay_median_days": 1.0,
+      "detection_delay_mean_days": 1.2450980392156863,
+      "pr_auc_candidates": 0.8533935142987641,
+      "candidate_positive_rate": 0.08003083340890542,
+      "positives_reachable_as_candidates": 0.9154564315352697,
+      "precision_at_k_ceiling": 0.19438325991189428,
+      "event_recall_reachable": 0.7183098591549296,
+      "by_velocity_band": {
+        "fast": {
+          "alerts": 1730,
+          "hit_rate": 0.43872832369942194
+        },
+        "medium": {
+          "alerts": 6397,
+          "hit_rate": 0.13287478505549477
+        },
+        "slow": {
+          "alerts": 953,
+          "hit_rate": 0.046169989506820566
+        }
+      }
+    }
+  },
+  "synthetic": true,
+  "cause_hint_check_SYNTHETIC": {
+    "alerts_matched_to_true_phantoms": 1653,
+    "receiving_error_hint_rate_on_true_receiving_errors": 0.7785501489572989,
+    "receiving_error_hint_rate_on_true_shrinkage": 0.6152647975077882,
+    "crosstab": {
+      "chain_wide": {
+        "partial_shrinkage": 0,
+        "receiving_error": 64,
+        "theft_or_damage": 2,
+        "unrecorded_drift": 4
+      },
+      "receiving_error": {
+        "partial_shrinkage": 155,
+        "receiving_error": 784,
+        "theft_or_damage": 240,
+        "unrecorded_drift": 0
+      },
+      "slow_mover_noise": {
+        "partial_shrinkage": 17,
+        "receiving_error": 0,
+        "theft_or_damage": 4,
+        "unrecorded_drift": 0
+      },
+      "theft_or_damage": {
+        "partial_shrinkage": 96,
+        "receiving_error": 136,
+        "theft_or_damage": 57,
+        "unrecorded_drift": 0
+      },
+      "unclear": {
+        "partial_shrinkage": 54,
+        "receiving_error": 23,
+        "theft_or_damage": 17,
+        "unrecorded_drift": 0
+      }
+    }
+  },
+  "primary_test_hits_estimated_recoverable": 4545321.15
+}
