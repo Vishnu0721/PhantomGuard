@@ -7,18 +7,18 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from components.data import get_config, get_paths, load_meta, load_report_csv, pipeline_ready
-from components.ui import COLORS, DETECTOR_COLORS, no_data_message, setup_page, synthetic_banner
+from components.ui import COLORS, DETECTOR_COLORS, footnote, no_data_message, section, setup_page
 
-setup_page("Model Evaluation")
 if not pipeline_ready():
+    setup_page("Model Evaluation")
     no_data_message()
     st.stop()
 
 meta, cfg = load_meta(), get_config()
 k = meta["top_k"]
-synthetic_banner(meta)
-st.caption(f"Model `{meta['model_version']}` | primary detector **{meta['primary_detector']}** | splits: train <= "
-           f"{meta['splits']['train_end']}, validation <= {meta['splits']['val_end']}, test <= {meta['splits']['test_end']}")
+sp = meta["splits"]
+setup_page("Model Evaluation", f"Model {meta['model_version']} · primary detector {meta['primary_detector']} · "
+           f"train to {sp['train_end']}, validation to {sp['val_end']}, test to {sp['test_end']}", meta)
 
 COLS = {"precision_at_k_per_prediction_count": f"P@{k}", "precision_at_k_fixed_k": f"P@{k} (/{k})",
         "precision_at_k_ceiling": f"P@{k} ceiling", "recall_at_k": f"Recall@{k}", "event_recall": "Event recall",
@@ -37,36 +37,54 @@ ev = meta.get("evaluation", {})
 tab1, tab2, tab3, tab4 = st.tabs(["Detector comparison", "Demand model", "Supervised model", "Method & limits"])
 with tab1:
     if ev.get("available"):
-        st.subheader("Synthetic hidden-label test" if meta.get("synthetic") else "Hidden-label test")
-        st.caption("Labels are read only after predictions are fixed, by src/evaluation.py.")
-        t = table(ev["results"])
-        st.dataframe(t, hide_index=True, width="stretch",
-                     column_config={c: st.column_config.NumberColumn(format="%.3f") for c in t.columns[1:]})
-        long = t.melt(id_vars="Detector", value_vars=[f"P@{k}", "PR-AUC", f"Recall@{k}"], var_name="Metric")
-        fig = px.bar(long, x="Metric", y="value", color="Detector", barmode="group",
-                     color_discrete_map=DETECTOR_COLORS, range_y=[0, 1])
-        ceiling = ev["results"][meta["primary_detector"]].get("precision_at_k_ceiling")
-        if ceiling:
-            fig.add_hline(y=ceiling, line_dash="dot", line_color=COLORS["amber"],
-                          annotation_text=f"P@{k} ceiling {ceiling:.2f}", annotation_position="top left")
-        fig.update_layout(height=340)
-        st.plotly_chart(fig, width="stretch")
-        daily = load_report_csv("daily_precision_test.csv")
-        if len(daily):
-            f2 = go.Figure()
-            for det in [c for c in daily.columns if c != "date"]:
-                f2.add_scatter(x=daily["date"], y=daily[det].rolling(7, min_periods=1).mean(), name=det,
-                               line=dict(color=DETECTOR_COLORS.get(det), width=2))
-            f2.update_layout(height=300, title=f"Daily Precision@{k} (7-day rolling mean)", yaxis=dict(range=[0, 1]))
-            st.plotly_chart(f2, width="stretch")
+        with st.container(key="card_eval"):
+            section("Synthetic hidden-label test" if meta.get("synthetic") else "Hidden-label test",
+                    "labels read only after predictions are fixed")
+            t = table(ev["results"])
+            st.dataframe(t, hide_index=True, width="stretch",
+                         column_config={c: st.column_config.NumberColumn(format="%.3f") for c in t.columns[1:]})
+        st.write("")
+        g1, g2 = st.columns(2, gap="medium")
+        with g1, st.container(key="card_evalbar"):
+            section("Headline metrics", "higher is better")
+            long = t.melt(id_vars="Detector", value_vars=[f"P@{k}", "PR-AUC", f"Recall@{k}"], var_name="Metric")
+            fig = px.bar(long, x="Metric", y="value", color="Detector", barmode="group",
+                         color_discrete_map=DETECTOR_COLORS, range_y=[0, 1], labels={"value": "", "Metric": ""})
+            ceiling = ev["results"][meta["primary_detector"]].get("precision_at_k_ceiling")
+            if ceiling:
+                fig.add_hline(y=ceiling, line_dash="dot", line_color=COLORS["amber"],
+                              annotation_text=f"P@{k} ceiling {ceiling:.2f}", annotation_position="top left")
+            fig.update_layout(height=300)
+            st.plotly_chart(fig, width="stretch", config={"displayModeBar": False})
+        with g2, st.container(key="card_evaldaily"):
+            section(f"Daily Precision@{k}", "7-day rolling mean")
+            daily = load_report_csv("daily_precision_test.csv")
+            if len(daily):
+                f2 = go.Figure()
+                for det in [c for c in daily.columns if c != "date"]:
+                    f2.add_scatter(x=daily["date"], y=daily[det].rolling(7, min_periods=1).mean(), name=det,
+                                   line=dict(color=DETECTOR_COLORS.get(det), width=2))
+                f2.update_layout(height=300, yaxis=dict(range=[0, 1]))
+                st.plotly_chart(f2, width="stretch", config={"displayModeBar": False})
         bands = ev["results"][meta["primary_detector"]].get("by_velocity_band", {})
-        if bands:
-            st.markdown("**Hit rate by sales speed (primary detector)** - slow movers are the hardest case.")
-            st.dataframe(pd.DataFrame(bands).T.rename_axis("band").reset_index(), hide_index=True)
         chk = ev.get("cause_hint_check_SYNTHETIC")
-        if chk:
-            st.markdown("**Possible-cause hints vs simulator root cause (synthetic only)**")
-            st.json({k_: v for k_, v in chk.items() if k_ != "crosstab"})
+        if bands or chk:
+            st.write("")
+            h1, h2 = st.columns(2, gap="medium")
+            if bands:
+                with h1, st.container(key="card_bands"):
+                    section("By sales speed", "primary detector · slow sellers are hardest")
+                    bt = pd.DataFrame(bands).T.rename_axis("Speed band").reset_index()
+                    st.dataframe(bt, hide_index=True, width="stretch", column_config={
+                        "alerts": st.column_config.NumberColumn("Alerts", format="%d"),
+                        "hit_rate": st.column_config.ProgressColumn("Hit rate", min_value=0, max_value=1,
+                                                                    format="%.2f")})
+            if chk:
+                with h2, st.container(key="card_causecheck"):
+                    section("Cause hints vs simulator root cause", "synthetic only")
+                    flat = {k_: v for k_, v in chk.items() if k_ != "crosstab" and not isinstance(v, (dict, list))}
+                    st.dataframe(pd.DataFrame({"Measure": list(flat), "Value": [str(v) for v in flat.values()]}),
+                                 hide_index=True, width="stretch")
     else:
         st.info("No hidden evaluation labels configured. Export predictions and run the official evaluator:\n\n"
                 "```\npython scripts/export_predictions.py\npython scripts/run_official_evaluator.py\n```")
@@ -91,11 +109,15 @@ with tab2:
     st.dataframe(pd.DataFrame(rows), hide_index=True)
     st.markdown("Negative Binomial dispersion *r* by sales-speed band (smaller = burstier demand, zero days less "
                 "surprising):")
-    st.json(dm["dispersion"])
+    st.dataframe(pd.DataFrame({"Sales-speed band": list(dm["dispersion"]),
+                               "Dispersion r": [round(float(v), 2) for v in dm["dispersion"].values()]}),
+                 hide_index=True)
 
 with tab3:
     sup = meta.get("supervised", {})
-    st.json({k_: v for k_, v in sup.items() if k_ not in ("feature_importance_gain", "features")})
+    flat = {k_: v for k_, v in sup.items() if k_ not in ("feature_importance_gain", "features")}
+    st.dataframe(pd.DataFrame({"Setting": [k_.replace("_", " ") for k_ in flat], "Value": [str(v) for v in flat.values()]}),
+                 hide_index=True, width="stretch")
     imp = sup.get("feature_importance_gain")
     if imp:
         s = pd.Series(imp).sort_values()
@@ -124,3 +146,5 @@ time and wage). They are not measured or recovered revenue.
 **Retraining.** Audit outcomes are stored in SQLite and can be exported for a reviewed retraining run;
 models are never retrained automatically.
 """)
+
+footnote(meta)

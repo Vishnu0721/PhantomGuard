@@ -27,7 +27,8 @@ from .utils import get_logger, write_json
 
 log = get_logger()
 
-PANEL_COLS = ["date", "store_id", "sku_id", "product_name", "category", "unit_price", "units_sold",
+PANEL_COLS = ["date", "store_id", "store_name", "city", "sku_id", "product_name", "brand", "category",
+              "subcategory", "pack_size", "unit_price", "units_sold",
               "sales_observed", "on_hand", "inventory_valid", "inferred_receipt", "promo_flag", "discount_pct",
               "holiday_flag", "closure_flag", "zero_streak", "streak_start_date", "expected_units",
               "expected_units_in_streak", "base_rate", "velocity_band", "surprise", "peer_ratio_7",

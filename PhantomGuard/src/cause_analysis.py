@@ -15,6 +15,16 @@ CAUSES = {
 }
 
 
+CAUSE_LABELS = {
+    "receiving_error": "Delivery / receiving error",
+    "theft_or_damage": "Theft or damage",
+    "chain_wide": "Chain-wide supply issue",
+    "slow_mover_noise": "Slow seller - verify",
+    "store_disruption": "Store-wide disruption",
+    "unclear": "Unclear - full check",
+}
+
+
 def possible_cause(r: pd.Series) -> str:
     zs = r.get("store_zero_share", np.nan)
     if pd.notna(zs) and zs >= 0.5:
@@ -35,6 +45,7 @@ def add_possible_cause(alerts: pd.DataFrame) -> pd.DataFrame:
     codes = [possible_cause(r) for _, r in alerts.iterrows()] if len(alerts) else []
     alerts["possible_cause_code"] = codes
     alerts["possible_cause"] = [CAUSES[c] for c in codes]
+    alerts["possible_cause_label"] = [CAUSE_LABELS[c] for c in codes]
     return alerts
 
 

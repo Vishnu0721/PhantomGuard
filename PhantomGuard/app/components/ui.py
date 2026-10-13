@@ -1,8 +1,10 @@
-"""Shared styling and small UI helpers (dark theme)."""
+"""Shared styling and small UI helpers (wIoT-style light theme with a dark variant)."""
 from __future__ import annotations
 
+import html
 import math
 
+import pandas as pd
 import plotly.graph_objects as go
 import plotly.io as pio
 import streamlit as st
@@ -18,12 +20,14 @@ SEQ_RISK = ["#DBEAFE", "#F59E0B", "#B91C1C"]
 PALETTES = {
     "light": {"surface": "#FFFFFF", "muted": "#F1F5F9", "border": "#E2E8F0", "text": "#0F172A",
               "text_muted": "#475569", "subtle": "#94A3B8", "brand": "#2563EB", "brand_soft": "#EFF6FF",
-              "brand_soft_strong": "#DBEAFE", "warn_soft": "#FEF9C3", "warn": "#CA8A04",
-              "shadow": "0 1px 2px #0b18300d", "shadow_md": "0 10px 24px #0b183014"},
+              "brand_soft_strong": "#DBEAFE", "warn_soft": "#FEF9C3", "warn": "#A16207",
+              "danger_soft": "#FEE2E2", "danger": "#B91C1C", "ok_soft": "#D1FAE5", "ok": "#047857",
+              "shadow": "0 1px 2px #0b18300d"},
     "dark": {"surface": "#111827", "muted": "#1F2937", "border": "#273244", "text": "#E5E7EB",
              "text_muted": "#9CA3AF", "subtle": "#6B7280", "brand": "#60A5FA", "brand_soft": "#172554",
              "brand_soft_strong": "#1E3A8A", "warn_soft": "#422006", "warn": "#FACC15",
-             "shadow": "none", "shadow_md": "none"},
+             "danger_soft": "#450A0A", "danger": "#F87171", "ok_soft": "#064E3B", "ok": "#34D399",
+             "shadow": "none"},
 }
 
 CSS = """
@@ -32,34 +36,84 @@ CSS = """
 html, body, [data-testid="stAppViewContainer"], [data-testid="stSidebar"], .stMarkdown, p, label, input, textarea,
 button, [data-testid="stMetricValue"] {font-family: "Inter", ui-sans-serif, system-ui, sans-serif;}
 h1, h2, h3, h4 {font-family: "Plus Jakarta Sans", "Inter", sans-serif !important; letter-spacing: -0.01em;}
-h1 {color: {text} !important; font-weight: 800 !important;}
-.block-container {padding-top: 1.6rem; padding-bottom: 2rem; max-width: 1480px;}
+.block-container {padding-top: 2.2rem; padding-bottom: 2rem; max-width: 1640px;}
 [data-testid="stSidebar"] {border-right: 1px solid {border};}
 [data-testid="stHeader"] {background: transparent;}
-.pg-card {background: {surface}; border: 1px solid {border}; border-radius: 12px; box-shadow: {shadow};
-          padding: 16px; height: 100%; transition: box-shadow .16s ease, border-color .16s ease;}
-.pg-card:hover {box-shadow: {shadow_md}; border-color: {brand_soft_strong};}
-.pg-card .label {color: {text_muted}; font-size: 0.78rem; font-weight: 600; letter-spacing: .02em;}
-.pg-card .value {color: {text}; font-family: "Plus Jakarta Sans", "Inter", sans-serif; font-size: 1.7rem;
-                 font-weight: 800; margin-top: 4px;}
-.pg-card .sub {color: {subtle}; font-size: 0.80rem; margin-top: 2px;}
-.pg-card .dot {display:inline-block; width:8px; height:8px; border-radius:50%; background:{brand}; margin-right:6px;}
-.pg-banner {background: {warn_soft}; border: 1px solid {warn}55; color: {text}; border-radius: 12px;
-            padding: 10px 14px; font-size: 0.86rem; margin-bottom: 14px;}
-.pg-banner b {color: {warn};}
-.pg-reason {background: {brand_soft}; border: 1px solid {brand_soft_strong}; border-left: 3px solid {brand};
-            padding: 8px 12px; margin: 6px 0; border-radius: 8px; font-size: 0.9rem; color: {text};}
-.pg-caveat {background: {warn_soft}; border: 1px solid {warn}44; border-left: 3px solid {warn};
-            padding: 8px 12px; margin: 6px 0; border-radius: 8px; font-size: 0.9rem; color: {text};}
-.pg-badge {display:inline-block; padding: 2px 10px; border-radius: 9999px; font-weight: 600; font-size: 0.8rem;}
-[data-testid="stMetric"] {background: {surface}; border: 1px solid {border}; border-radius: 12px;
-            padding: 12px 16px; box-shadow: {shadow};}
-[data-testid="stMetricLabel"] {color: {text_muted};}
-[data-testid="stMetricValue"] {font-family: "Plus Jakarta Sans", "Inter", sans-serif; font-weight: 800;}
-[data-testid="stPlotlyChart"], [data-testid="stDataFrame"] {background: {surface}; border: 1px solid {border};
-            border-radius: 12px; padding: 6px; box-shadow: {shadow};}
+div[class*="st-key-card"] {background:{surface}; border:1px solid {border}; border-radius:12px;
+                           box-shadow:{shadow}; padding:14px 16px 10px 16px;}
+div[class*="st-key-filters"] {background:{surface}; border:1px solid {border}; border-radius:12px;
+                              box-shadow:{shadow}; padding:10px 16px 2px 16px;}
+[data-testid="stSidebar"] [data-testid="stDateInput"] label p {font-weight:600;}
+.pg-brand {display:flex; align-items:center; gap:10px; margin: 2px 0 14px 0;}
+.pg-logo {width:34px; height:34px; border-radius:10px; background:{brand}; color:#fff; display:flex;
+          align-items:center; justify-content:center; font-weight:800; font-family:"Plus Jakarta Sans",sans-serif;}
+.pg-brand .n {font-family:"Plus Jakarta Sans","Inter",sans-serif; font-weight:800; font-size:1.05rem; color:{text};}
+.pg-brand .s {color:{subtle}; font-size:.74rem;}
+.pg-side {color:{text_muted}; font-size:.78rem; line-height:1.6;}
+.pg-side b {color:{text};}
+
+/* page header */
+.pg-head {display:flex; justify-content:space-between; align-items:flex-end; gap:16px; flex-wrap:wrap;
+          padding-bottom: 14px; margin-bottom: 18px; border-bottom: 1px solid {border};}
+.pg-eyebrow {color:{brand}; font-size:.72rem; font-weight:700; letter-spacing:.08em; text-transform:uppercase;}
+.pg-title {font-family:"Plus Jakarta Sans","Inter",sans-serif; color:{text}; font-size:1.65rem; font-weight:800;
+           line-height:1.2; margin:2px 0 2px 0;}
+.pg-sub {color:{text_muted}; font-size:.9rem;}
+.pg-chips {display:flex; gap:8px; flex-wrap:wrap;}
+.pg-chip {display:inline-flex; align-items:center; gap:6px; padding:4px 12px; border-radius:9999px;
+          font-size:.78rem; font-weight:600; border:1px solid {border}; background:{surface}; color:{text_muted};}
+.pg-chip.brand {background:{brand_soft}; border-color:{brand_soft_strong}; color:{brand};}
+.pg-chip.warn {background:{warn_soft}; border-color:{warn}40; color:{warn};}
+
+/* section titles inside cards */
+.pg-sec {display:flex; justify-content:space-between; align-items:baseline; margin: 2px 0 6px 0;}
+.pg-sec .t {color:{text}; font-weight:700; font-size:.98rem; font-family:"Plus Jakarta Sans","Inter",sans-serif;}
+.pg-sec .c {color:{subtle}; font-size:.78rem;}
+
+/* KPI cards */
+.pg-card {background:{surface}; border:1px solid {border}; border-radius:12px; box-shadow:{shadow};
+          padding:14px 16px; height:100%;}
+.pg-card .label {color:{text_muted}; font-size:.76rem; font-weight:600; text-transform:uppercase; letter-spacing:.04em;}
+.pg-card .value {color:{text}; font-family:"Plus Jakarta Sans","Inter",sans-serif; font-size:1.6rem;
+                 font-weight:800; margin-top:4px; line-height:1.15;}
+.pg-card .sub {color:{subtle}; font-size:.78rem; margin-top:4px;}
+.pg-card.accent {border-top:3px solid {brand};}
+
+/* reasons */
+.pg-why {display:flex; flex-direction:column; gap:3px; align-items:flex-start; padding:8px 0;
+         border-bottom:1px dashed {border}; font-size:.86rem; color:{text}; line-height:1.45;}
+.pg-why:last-child {border-bottom:none;}
+.pg-tag {padding:1px 8px; border-radius:6px; font-size:.68rem; font-weight:700; letter-spacing:.03em;
+         text-transform:uppercase; background:{brand_soft}; color:{brand}; border:1px solid {brand_soft_strong};}
+.pg-tag.warn {background:{warn_soft}; color:{warn}; border-color:{warn}40;}
+.pg-item-title {font-family:"Plus Jakarta Sans","Inter",sans-serif; font-weight:800; font-size:1.05rem; color:{text};}
+.pg-item-meta {color:{text_muted}; font-size:.82rem; margin-top:2px;}
+.pg-kv {display:grid; grid-template-columns: repeat(3, 1fr); gap:8px; margin:12px 0;}
+.pg-kv div {background:{muted}; border-radius:8px; padding:8px 10px;}
+.pg-kv span {display:block; color:{subtle}; font-size:.70rem; font-weight:600; text-transform:uppercase;}
+.pg-kv b {color:{text}; font-size:.98rem;}
+.pg-badge {display:inline-block; padding:2px 10px; border-radius:9999px; font-weight:700; font-size:.78rem;}
+.pg-foot {color:{subtle}; font-size:.75rem; margin-top:22px; padding-top:10px; border-top:1px solid {border};}
+
+[data-testid="stMetric"] {background:{surface}; border:1px solid {border}; border-radius:12px; padding:10px 14px;
+                          box-shadow:{shadow};}
+[data-testid="stMetricLabel"] {color:{text_muted};}
+[data-testid="stMetricValue"] {font-family:"Plus Jakarta Sans","Inter",sans-serif; font-weight:800;}
 </style>
 """
+
+REASON_TITLES = {
+    "ZERO_STREAK": "No sales", "UNUSUAL_SILENCE": "Unusual silence", "PEERS_SELLING": "Selling elsewhere",
+    "STOCK_FROZEN": "Stock not moving", "DELIVERY_THEN_SILENCE": "Stopped after delivery",
+    "PROMO_NO_SALES": "Promo, no sales", "HOLIDAY_NO_SALES": "Holiday, no sales", "SLOW_MOVER": "Slow seller",
+    "PEERS_ALSO_LOW": "Weak at all stores", "DECLINING_DEMAND": "Demand declining",
+    "STORE_WIDE_ZEROS": "Store-wide zeros",
+}
+CAUSE_LABELS = {
+    "receiving_error": "Delivery / receiving error", "theft_or_damage": "Theft or damage",
+    "chain_wide": "Chain-wide supply issue", "slow_mover_noise": "Slow seller - verify",
+    "store_disruption": "Store-wide disruption", "unclear": "Unclear - full check",
+}
 
 
 def theme_type() -> str:
@@ -69,14 +123,37 @@ def theme_type() -> str:
         return "light"
 
 
-def setup_page(title: str) -> None:
+def setup_page(title: str, subtitle: str = "", meta: dict | None = None, day=None) -> None:
     pal = PALETTES[theme_type()]
     css = CSS
     for key, val in pal.items():
         css = css.replace("{" + key + "}", val)
     st.markdown(css, unsafe_allow_html=True)
-    st.title(title)
+    chips = []
+    if day is not None:
+        chips.append(f'<span class="pg-chip brand">{pd.Timestamp(day):%a, %d %b %Y}</span>')
+    if meta and meta.get("synthetic"):
+        chips.append('<span class="pg-chip warn" title="Generated locally for development. Not real retail data '
+                     'and not official challenge results.">Synthetic data</span>')
+    st.markdown(f'<div class="pg-head"><div><div class="pg-eyebrow">PhantomGuard</div>'
+                f'<div class="pg-title">{html.escape(title)}</div>'
+                f'<div class="pg-sub">{html.escape(subtitle)}</div></div>'
+                f'<div class="pg-chips">{"".join(chips)}</div></div>', unsafe_allow_html=True)
     _plotly_theme()
+
+
+def section(title: str, caption: str = "") -> None:
+    st.markdown(f'<div class="pg-sec"><span class="t">{html.escape(title)}</span>'
+                f'<span class="c">{html.escape(caption)}</span></div>', unsafe_allow_html=True)
+
+
+def footnote(meta: dict | None, *notes: str) -> None:
+    parts = list(notes)
+    if meta and meta.get("synthetic"):
+        parts.insert(0, "Synthetic development data: all figures are synthetic benchmarks, not real-world or "
+                        "official challenge results.")
+    if parts:
+        st.markdown(f'<div class="pg-foot">{" ".join(html.escape(p) for p in parts)}</div>', unsafe_allow_html=True)
 
 
 def _plotly_theme() -> None:
@@ -84,23 +161,58 @@ def _plotly_theme() -> None:
     tpl = go.layout.Template()
     tpl.layout.paper_bgcolor = "rgba(0,0,0,0)"
     tpl.layout.plot_bgcolor = "rgba(0,0,0,0)"
-    tpl.layout.margin = dict(l=10, r=10, t=40, b=10)
+    tpl.layout.font = dict(family="Inter, sans-serif", size=12)
+    tpl.layout.margin = dict(l=8, r=8, t=16, b=8)
+    tpl.layout.legend = dict(orientation="h", y=1.08, x=0, title_text="")
     tpl.layout.colorway = [COLORS["blue"], COLORS["sky"], COLORS["amber"], COLORS["violet"], COLORS["red"],
                            COLORS["green"], COLORS["slate"]]
     pio.templates["phantomguard"] = tpl
     pio.templates.default = "plotly+phantomguard"
 
 
-def synthetic_banner(meta: dict) -> None:
-    if meta.get("synthetic"):
-        st.markdown('<div class="pg-banner"><b>SYNTHETIC DATA</b> - generated locally for development. '
-                    'All figures are synthetic benchmarks, not official challenge or real-world results.</div>',
-                    unsafe_allow_html=True)
+def kpi(col, label: str, value: str, sub: str = "", accent: bool = False) -> None:
+    col.markdown(f'<div class="pg-card{" accent" if accent else ""}"><div class="label">{label}</div>'
+                 f'<div class="value">{value}</div><div class="sub">{sub}</div></div>', unsafe_allow_html=True)
 
 
-def kpi(col, label: str, value: str, sub: str = "") -> None:
-    col.markdown(f'<div class="pg-card"><div class="label">{label}</div><div class="value">{value}</div>'
-                 f'<div class="sub">{sub}</div></div>', unsafe_allow_html=True)
+def store_labels(df: pd.DataFrame) -> dict[str, str]:
+    """store_id -> 'Indiranagar, Bengaluru' (falls back to the id when names are not supplied)."""
+    if df.empty:
+        return {}
+    cols = [c for c in ("store_id", "store_name", "city") if c in df.columns]
+    u = df[cols].drop_duplicates("store_id")
+    out = {}
+    for r in u.itertuples(index=False):
+        d = r._asdict()
+        name = str(d.get("store_name") or d["store_id"])
+        city = d.get("city")
+        out[str(d["store_id"])] = f"{name}, {city}" if city and str(city) != "nan" and name != d["store_id"] else name
+    return out
+
+
+def split_reasons(text) -> list[tuple[str, str]]:
+    out = []
+    for part in str(text or "").split(" | "):
+        if not part or part == "nan":
+            continue
+        code, _, body = part.partition(": ")
+        out.append((REASON_TITLES.get(code, code.replace("_", " ").title()), body or part))
+    return out
+
+
+def reasons_html(reasons, caveats="") -> str:
+    rows = [f'<div class="pg-why"><span class="pg-tag">{html.escape(t)}</span><span>{html.escape(b)}</span></div>'
+            for t, b in split_reasons(reasons)]
+    rows += [f'<div class="pg-why"><span class="pg-tag warn">{html.escape(t)}</span><span>{html.escape(b)}</span></div>'
+             for t, b in split_reasons(caveats)]
+    return "".join(rows)
+
+
+def cause_label(row) -> str:
+    lab = row.get("possible_cause_label") if hasattr(row, "get") else None
+    if isinstance(lab, str) and lab:
+        return lab
+    return CAUSE_LABELS.get(str(row.get("possible_cause_code", "")), "Unclear - full check")
 
 
 def money(x, currency: str = "INR") -> str:
@@ -125,7 +237,7 @@ def risk_color(r: float) -> str:
 
 def risk_badge(r: float) -> str:
     c = risk_color(r)
-    return f'<span class="pg-badge" style="background:{c}22;color:{c};border:1px solid {c}66">{r:.0f}</span>'
+    return f'<span class="pg-badge" style="background:{c}1f;color:{c};border:1px solid {c}55">Risk {r:.0f}</span>'
 
 
 def pct(x, nd: int = 1) -> str:

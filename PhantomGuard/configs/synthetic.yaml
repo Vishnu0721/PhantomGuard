@@ -23,10 +23,12 @@ dataset:
       columns: {date: date, holiday_name: holiday_name}
     stores:
       path: stores.csv
-      columns: {store_id: store_id, size_sqft: size_sqft, format: format, city_tier: city_tier, city: city}
+      columns: {store_id: store_id, store_name: store_name, city: city, state: state, city_tier: city_tier,
+                format: format, size_sqft: size_sqft}
     products:
       path: products.csv
-      columns: {sku_id: sku_id, product_name: product_name, category: category, unit_price: unit_price}
+      columns: {sku_id: sku_id, product_name: product_name, brand: brand, category: category,
+                subcategory: subcategory, pack_size: pack_size, barcode: barcode, mrp: mrp, unit_price: unit_price}
   # Whether recorded stock is measured at the end or the beginning of each day.
   inventory_timing: end_of_day
   duplicate_policy: first        # first | last | mean

@@ -25,36 +25,21 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from .catalog import make_products, make_stores, ranged_mask
+
 CATEGORIES = {
-    # name: (price range INR, weekend uplift, seasonal amplitude, seasonal peak day-of-year, festive uplift)
-    "Dairy": ((30, 250), 1.10, 0.05, 150, 1.10),
-    "Bakery": ((25, 180), 1.15, 0.05, 330, 1.15),
-    "Snacks": ((10, 200), 1.30, 0.08, 300, 1.60),
-    "Beverages": ((20, 220), 1.25, 0.30, 130, 1.25),
-    "Personal Care": ((40, 600), 1.05, 0.03, 100, 1.20),
-    "Household": ((35, 500), 1.10, 0.03, 290, 1.50),
-    "Staples": ((40, 900), 1.10, 0.04, 290, 1.30),
-    "Frozen": ((60, 450), 1.20, 0.25, 140, 1.10),
-    "Fruits & Veg": ((15, 200), 1.15, 0.10, 200, 1.15),
-    "Baby Care": ((90, 900), 1.00, 0.02, 100, 1.05),
+    # name: (weekend uplift, seasonal amplitude, seasonal peak day-of-year, festive uplift)
+    "Dairy": (1.10, 0.05, 150, 1.10),
+    "Bakery": (1.15, 0.05, 330, 1.15),
+    "Snacks": (1.30, 0.08, 300, 1.60),
+    "Beverages": (1.25, 0.30, 130, 1.25),
+    "Personal Care": (1.05, 0.03, 100, 1.20),
+    "Household": (1.10, 0.03, 290, 1.50),
+    "Staples": (1.10, 0.04, 290, 1.30),
+    "Frozen": (1.20, 0.25, 140, 1.10),
+    "Fruits & Vegetables": (1.15, 0.10, 200, 1.15),
+    "Baby Care": (1.00, 0.02, 100, 1.05),
 }
-ITEMS = {
-    "Dairy": ["Toned Milk", "Curd", "Paneer", "Butter", "Cheese Slices", "Ghee", "Lassi", "Buttermilk"],
-    "Bakery": ["Brown Bread", "White Bread", "Rusk", "Pav", "Cake Slice", "Cookies", "Bun", "Muffin"],
-    "Snacks": ["Potato Chips", "Namkeen Mix", "Bhujia", "Nachos", "Peanuts", "Popcorn", "Biscuits", "Wafers"],
-    "Beverages": ["Cola", "Mango Drink", "Lemon Soda", "Green Tea", "Coffee", "Energy Drink", "Juice", "Water"],
-    "Personal Care": ["Shampoo", "Soap Bar", "Toothpaste", "Face Wash", "Hair Oil", "Deodorant", "Lotion"],
-    "Household": ["Detergent", "Dishwash Gel", "Floor Cleaner", "Toilet Cleaner", "Agarbatti", "Tissue Roll"],
-    "Staples": ["Basmati Rice", "Atta", "Toor Dal", "Sugar", "Salt", "Sunflower Oil", "Poha", "Besan"],
-    "Frozen": ["Frozen Peas", "Ice Cream Tub", "Frozen Paratha", "Veg Nuggets", "Kulfi", "Frozen Corn"],
-    "Fruits & Veg": ["Onion", "Tomato", "Banana", "Apple", "Potato", "Lemon", "Ginger", "Spinach"],
-    "Baby Care": ["Diapers", "Baby Wipes", "Baby Lotion", "Baby Powder", "Cereal Mix"],
-}
-BRANDS = ["Sunrise", "Nandini", "GoodDay", "Fresho", "Vedic", "Orchid", "Kesar", "Bluebell", "Tara", "Aarogya"]
-SIZES = ["100g", "200g", "250g", "500g", "1kg", "1L", "500ml", "Pack of 4", "Family Pack"]
-CITIES = [("Hyderabad", 1), ("Bengaluru", 1), ("Chennai", 1), ("Pune", 1), ("Vijayawada", 2),
-          ("Warangal", 3), ("Nellore", 3), ("Mysuru", 2), ("Coimbatore", 2), ("Guntur", 3)]
-FORMATS = ["Hypermarket", "Supermarket", "Neighbourhood"]
 
 HOLIDAYS = {
     "2025-01-01": "New Year", "2025-01-14": "Sankranti", "2025-01-26": "Republic Day",
@@ -77,9 +62,9 @@ class SyntheticSpec:
     seed: int = 7
     nb_dispersion: float = 3.0
     shrink_event_prob: float = 0.0006     # per series-day: unrecorded loss (theft / damage)
-    drift_prob: float = 0.0015            # per series-day: single unrecorded unit lost
-    receiving_error_prob: float = 0.012   # per delivery: recorded but not physically received
-    cycle_count_days: tuple = (30, 70)    # mean days between counts, per store
+    drift_prob: float = 0.0010            # per series-day: single unrecorded unit lost
+    receiving_error_prob: float = 0.007   # per delivery: recorded but not physically received
+    cycle_count_days: tuple = (25, 60)    # mean days between counts, per store
     misplaced_prob: float = 0.0008
     delist_fraction: float = 0.03
     closure_days_per_store: int = 3
@@ -87,45 +72,6 @@ class SyntheticSpec:
     duplicate_frac: float = 0.001
     negative_inventory_frac: float = 0.0002
     lead_time: int = 2
-
-
-def _velocity_rates(rng, n):
-    cls = rng.choice(["fast", "medium", "slow"], size=n, p=[0.15, 0.35, 0.50])
-    rate = np.where(cls == "fast", rng.uniform(3.0, 12.0, n),
-                    np.where(cls == "medium", rng.uniform(0.6, 3.0, n), rng.uniform(0.04, 0.6, n)))
-    return cls, rate
-
-
-def make_products(rng, n_skus):
-    cats = list(CATEGORIES)
-    category = rng.choice(cats, size=n_skus)
-    cls, rate = _velocity_rates(rng, n_skus)
-    rows = []
-    for i in range(n_skus):
-        c = category[i]
-        lo, hi = CATEGORIES[c][0]
-        rows.append({
-            "sku_id": f"SKU{i + 1:04d}",
-            "product_name": f"{rng.choice(BRANDS)} {rng.choice(ITEMS[c])} {rng.choice(SIZES)}",
-            "category": c,
-            "unit_price": round(float(np.exp(rng.uniform(np.log(lo), np.log(hi)))), 0),
-            "velocity_class": cls[i],
-        })
-    return pd.DataFrame(rows), rate
-
-
-def make_stores(rng, n_stores):
-    rows = []
-    for j in range(n_stores):
-        city, tier = CITIES[j % len(CITIES)]
-        fmt = rng.choice(FORMATS, p=[0.25, 0.5, 0.25])
-        size = {"Hypermarket": rng.integers(40000, 80000), "Supermarket": rng.integers(12000, 30000),
-                "Neighbourhood": rng.integers(3000, 9000)}[fmt]
-        rows.append({"store_id": f"ST{j + 1:03d}", "size_sqft": int(size), "format": fmt,
-                     "city_tier": int(tier), "city": city})
-    df = pd.DataFrame(rows)
-    factor = (df["size_sqft"] / df["size_sqft"].median()) ** 0.4 * np.where(df["city_tier"] == 1, 1.15, 1.0)
-    return df, factor.to_numpy()
 
 
 def make_promotions(rng, products, stores, dates):
@@ -157,9 +103,10 @@ def generate(spec: SyntheticSpec, out_dir: Path, verbose: bool = True) -> dict:
     stores, store_factor = make_stores(rng, spec.n_stores)
     P, St = len(products), len(stores)
     S = P * St
-    # series index s = store_index * P + sku_index
+    # series index s = store_index * P + sku_index; every pair is simulated, only ranged pairs are written
     sku_idx = np.tile(np.arange(P), St)
     store_idx = np.repeat(np.arange(St), P)
+    ranged = ranged_mask(rng, products, stores)[store_idx, sku_idx]
     base = sku_rate[sku_idx] * store_factor[store_idx] * rng.lognormal(0.0, 0.35, S)
     cat_of_sku = products["category"].to_numpy()
     cat_series = cat_of_sku[sku_idx]
@@ -176,7 +123,7 @@ def generate(spec: SyntheticSpec, out_dir: Path, verbose: bool = True) -> dict:
     trend = 1.0 + 0.06 * (np.arange(D) / D)
 
     cat_mult = {}
-    for c, (_, wkend, amp, peak, fest) in CATEGORIES.items():
+    for c, (wkend, amp, peak, fest) in CATEGORIES.items():
         wk = np.where(dow >= 5, wkend, 1.0) * np.where(dow == 4, 1.05, 1.0)
         season = 1.0 + amp * np.cos(2 * np.pi * (doy - peak) / 365.25)
         hol = np.where(is_hol, 1.25, 1.0) * np.where(pre_hol, 1.15, 1.0)
@@ -327,6 +274,15 @@ def generate(spec: SyntheticSpec, out_dir: Path, verbose: bool = True) -> dict:
                        "end_date": dates[b].strftime("%Y-%m-%d"), "is_phantom_cause": 1,
                        "root_cause": start_cause.get((s, a), "unknown")})
 
+    # ---- keep only SKUs each store actually carries ----
+    pair_ok = set(zip(stores["store_id"].to_numpy()[store_idx[ranged]], products["sku_id"].to_numpy()[sku_idx[ranged]]))
+    events = [e for e in events if e["store_id"] == "ALL" or e["sku_id"] == "ALL"
+              or (e["store_id"], e["sku_id"]) in pair_ok]
+    promos = promos[[(s, k) in pair_ok for s, k in zip(promos["store_id"], promos["sku_id"])]].reset_index(drop=True)
+    sales, rec, phantom, starts = sales[ranged], rec[ranged], phantom[ranged], starts[ranged]
+    store_idx, sku_idx = store_idx[ranged], sku_idx[ranged]
+    S = int(ranged.sum())
+
     # ---- assemble long tables ----
     date_str = np.array([d.strftime("%Y-%m-%d") for d in dates])
     store_ids = stores["store_id"].to_numpy()[store_idx]
@@ -378,6 +334,7 @@ def generate(spec: SyntheticSpec, out_dir: Path, verbose: bool = True) -> dict:
         "rows_sales_written": int(len(sales_out)),
         "rows_inventory": int(len(inv_df)),
         "series": int(S),
+        "assortment_coverage": float(ranged.mean()),
         "days": int(D),
         "phantom_row_rate": float(phantom.mean()),
         "phantom_episodes": int(starts.sum()),

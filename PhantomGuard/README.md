@@ -55,10 +55,23 @@ Other commands: `python scripts/validate_data.py`, `python scripts/export_predic
 - the item had at least one zero-sale day,
 - there is enough history.
 
-**Dashboard pages.** The app has five pages:
-- **Executive Overview:** KPIs, trend, store, category and cause breakdowns.
-- **Daily Priority Queue:** filters, CSV pick list, jump to investigation or inspection.
-- **SKU Investigation:** sales vs expected vs recorded stock, peer stores, reasons, risk by detector.
+**Synthetic dataset.** `src/catalog.py` and `src/synthetic.py` build a retailer-style dataset (all rows `is_synthetic=1`):
+- **Item master:** SKU codes like `DAI0007`, 13-digit barcodes starting 890 (with a check digit), fictional
+  brands, 10 categories with subcategories, and real-looking pack sizes with matching MRPs and selling prices
+  (e.g. "Godavari Dairy Toned Milk 500 ml", MRP 28).
+- **Stores:** named localities in South and West Indian cities (e.g. `HYD101` Banjara Hills, Hyderabad), with
+  state, city tier, format (Hypermarket, Supermarket, Neighbourhood) and floor area.
+- **Assortment ranging:** smaller formats carry fewer items, while fast sellers are carried everywhere.
+- **Simulation:** daily demand, deliveries, shrinkage, receiving errors, cycle counts and data-quality issues
+  are simulated as before.
+
+The brand names are made up and the data is not real.
+
+**Dashboard pages.** The app has five pages. Stores appear by name (e.g. "Indiranagar, Bengaluru"), causes use plain labels, and disclaimers sit in a footnote on each page:
+- **Executive Overview:** KPIs, high-risk trend, stores, categories and likely causes.
+- **Daily Priority Queue:** a filter bar and a compact list. Selecting a row opens a detail panel with the
+  reasons, plus Investigate and Record check buttons. A CSV pick list is available.
+- **SKU Investigation:** item master (brand, pack, MRP, barcode), sales vs expected vs recorded stock, peer stores, reasons, risk by detector.
 - **Physical Inspection:** an optional PIN set via `.env`, a form and the audit log.
 - **Model Evaluation:** detector comparison, ceiling, daily precision, demand model, feature importance, methods and limits.
 
@@ -67,20 +80,18 @@ Other commands: `python scripts/validate_data.py`, `python scripts/export_predic
 These are **synthetic benchmark** numbers only. Full tables are in `reports/evaluation.md` and
 `runs/synthetic_medium/reports/evaluation.md`.
 
-**Medium synthetic set (400 SKUs x 10 stores).** About 16 phantoms per store-day, so P@20 is not capped.
+**Medium synthetic set (400 SKUs x 10 stores, 3,659 ranged SKU-store series, 3.9% phantom rows).** P@20 is not capped by the candidate count here.
 
 | Detector | P@20 | P@20 ceiling | PR-AUC | Median detection delay |
 |---|---:|---:|---:|---:|
-| rule baseline | 0.474 | 0.799 | 0.436 | 13 days |
-| statistical | 0.675 | 0.799 | 0.854 | 1 day |
-| supervised | 0.657 | 0.799 | 0.740 | 2 days |
-| **hybrid (default)** | **0.672** | 0.799 | **0.854** | **1 day** |
+| rule baseline | 0.583 | 0.697 | 0.747 | 5 days |
+| statistical | 0.654 | 0.697 | 0.948 | 1 day |
+| supervised | 0.643 | 0.697 | 0.816 | 1 day |
+| **hybrid (default)** | **0.651** | 0.697 | **0.948** | **1 day** |
 
-**Small default set (100 SKUs x 5 stores).** There are only about 3 phantoms per store-day, so every
-detector hits the P@20 ceiling of 0.19 (0.17 to 0.18). PR-AUC still separates them: rule 0.52,
-statistical 0.85, supervised 0.77, hybrid 0.85.
+**Small default set (100 SKUs x 5 stores, 477 series, 2.8% phantom rows).** Few phantoms fall on each store-day, so every detector reaches the P@20 ceiling of 0.164 (0.160 to 0.163). PR-AUC still separates them: rule 0.75, statistical 0.93, supervised 0.88 and hybrid 0.93.
 
-Hit rate by sales speed (medium set, hybrid): fast 0.85, medium 0.57, slow 0.23. Slow movers remain hard.
+Hit rate by sales speed (medium set, hybrid): fast 0.76, medium 0.49, slow 0.20. Slow movers remain hard.
 
 ## Using the official dataset
 

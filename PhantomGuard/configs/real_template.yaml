@@ -24,10 +24,13 @@ dataset:
       columns: {date: date, holiday_name: holiday_name}
     stores:
       path: stores.csv
-      columns: {store_id: store_id, size_sqft: size_sqft, format: format, city_tier: city_tier, city: city}
+      # optional columns may be removed if not supplied (store_name, state, ...)
+      columns: {store_id: store_id, store_name: store_name, city: city, state: state, city_tier: city_tier,
+                format: format, size_sqft: size_sqft}
     products:
       path: null                 # set if a product master (names / prices) is supplied
-      columns: {sku_id: sku_id, product_name: product_name, category: category, unit_price: unit_price}
+      columns: {sku_id: sku_id, product_name: product_name, brand: brand, category: category,
+                subcategory: subcategory, pack_size: pack_size, barcode: barcode, mrp: mrp, unit_price: unit_price}
   inventory_timing: end_of_day   # CHECK against the data documentation
   duplicate_policy: first
   labels:

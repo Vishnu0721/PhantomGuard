@@ -7,7 +7,7 @@ import pandas as pd
 from .feature_engineering import MODEL_FEATURES
 
 FEATURE_LABELS = {
-    "zero_streak": "days without a sale", "log_surprise": "how unlikely the zero run is",
+    "zero_streak": "days without a sale", "log_surprise": "how unlikely the zero run is (log)",
     "surprise": "how unlikely the zero run is", "expected_units_in_streak": "units expected during the streak",
     "base_rate": "normal daily sales", "p_zero_today": "chance of a zero day", "on_hand": "recorded stock",
     "days_of_cover": "days of cover", "stock_unchanged_days": "days recorded stock has not moved",
@@ -33,7 +33,8 @@ def reasons_for_row(r: pd.Series) -> tuple[list[str], list[str]]:
     if exp_units >= 1:
         p = 10 ** (-float(r["surprise"])) if r["surprise"] < 300 else 0.0
         chance = "less than 1 in 1,000" if p < 1e-3 else f"about {p:.1%}"
-        why.append(f"UNUSUAL_SILENCE: about {exp_units:.1f} units would normally sell in this period; "
+        units = f"{exp_units:,.0f}" if exp_units >= 20 else f"{exp_units:.1f}"
+        why.append(f"UNUSUAL_SILENCE: about {units} units would normally sell in this period; "
                    f"chance of selling none is {chance}")
     peer = r.get("peer_ratio_7", np.nan)
     if pd.notna(peer):

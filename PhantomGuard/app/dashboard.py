@@ -22,11 +22,14 @@ pages = [
     st.Page("views/physical_inspection.py", title="Physical Inspection", icon=":material/fact_check:"),
     st.Page("views/model_evaluation.py", title="Model Evaluation", icon=":material/insights:"),
 ]
-nav = st.navigation(pages)
+nav = st.navigation(pages, position="hidden")
 
 with st.sidebar:
-    st.markdown("### PhantomGuard")
-    st.caption("Phantom stock-out detection: ranks the 20 items per store most worth a shelf check today.")
+    st.markdown('<div class="pg-brand"><div class="pg-logo">PG</div><div><div class="n">PhantomGuard</div>'
+                '<div class="s">Shelf availability intelligence</div></div></div>', unsafe_allow_html=True)
+    for p in pages:
+        st.page_link(p)
+    st.divider()
     if pipeline_ready():
         meta = load_meta()
         alerts = load_alerts()
@@ -34,12 +37,15 @@ with st.sidebar:
         if dates:
             if "pg_date" not in st.session_state or st.session_state["pg_date"] not in dates:
                 st.session_state["pg_date"] = dates[-1]
-            st.date_input("Business date", key="pg_date", min_value=dates[0], max_value=dates[-1])
-        st.caption(f"Model `{meta.get('model_version', '?')}` - detector **{meta.get('primary_detector', '?')}**")
-        if meta.get("synthetic"):
-            st.caption(":orange[Synthetic development data]")
+            st.date_input("Business date", key="pg_date", min_value=dates[0], max_value=dates[-1],
+                          format="DD/MM/YYYY")
+        n_stores = alerts["store_id"].nunique()
+        data_kind = "Synthetic dataset" if meta.get("synthetic") else "Supplied dataset"
+        st.markdown(f'<div class="pg-side">{data_kind} &middot; {n_stores} stores<br>'
+                    f'Detector <b>{meta.get("primary_detector", "?")}</b> &middot; '
+                    f'top {meta.get("top_k", 20)} per store<br>'
+                    f'Model {meta.get("model_version", "?")}</div>', unsafe_allow_html=True)
     st.divider()
-    st.caption("Dark mode: open the **⋮** menu (top right) → **Settings** → choose **Dark**. "
-               "Choose **Custom Theme** to return to the light wIoT-style theme.")
+    st.caption("Dark mode: **⋮** menu → Settings → Dark.")
 
 nav.run()

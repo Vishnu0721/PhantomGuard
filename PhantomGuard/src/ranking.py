@@ -9,7 +9,8 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-BASE_COLS = ["date", "store_id", "sku_id", "product_name", "category", "unit_price", "on_hand", "units_sold",
+BASE_COLS = ["date", "store_id", "store_name", "city", "format", "sku_id", "product_name", "brand", "category",
+             "subcategory", "pack_size", "unit_price", "on_hand", "units_sold",
              "zero_streak", "streak_start_date", "expected_units", "expected_units_in_streak", "surprise",
              "base_rate", "velocity_band", "peer_ratio_7", "store_zero_share", "trend_ratio",
              "stock_unchanged_days", "days_since_receipt", "receipt_before_streak", "promo_days_in_streak",

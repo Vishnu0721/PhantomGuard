@@ -1,15 +1,15 @@
 {
   "status": "ok",
   "summary": {
-    "sales_rows": 272423,
-    "inventory_rows": 273000,
+    "sales_rows": 259915,
+    "inventory_rows": 260442,
     "date_min": "2025-01-01",
     "date_max": "2026-06-30",
     "days": 546,
     "stores": 5,
     "skus": 100,
-    "series": 500,
-    "full_grid_rows": 273000,
+    "series": 477,
+    "full_grid_rows": 260442,
     "inventory_timing": "end_of_day",
     "synthetic": true
   },
@@ -29,7 +29,7 @@
     {
       "check": "sales: duplicate keys",
       "severity": "warning",
-      "count": 273,
+      "count": 260,
       "detail": "resolved with duplicate_policy='first'"
     },
     {
@@ -71,13 +71,13 @@
     {
       "check": "inventory: negative on_hand",
       "severity": "warning",
-      "count": 49,
+      "count": 33,
       "detail": "invalid record; row not eligible for recommendation"
     },
     {
       "check": "sales rows missing vs full daily grid",
       "severity": "warning",
-      "count": 850,
+      "count": 787,
       "detail": "missing sales stay NaN (sales_observed=False); never converted to zero"
     },
     {

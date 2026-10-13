@@ -128,7 +128,8 @@ def build_panel(tables: dict, cfg: dict) -> pd.DataFrame:
     # master data (optional)
     products = tables.get("products")
     if products is not None:
-        cols = [c for c in ("sku_id", "product_name", "category", "unit_price") if c in products.columns]
+        cols = [c for c in ("sku_id", "product_name", "brand", "category", "subcategory", "pack_size", "unit_price")
+                if c in products.columns]
         panel = panel.merge(products[cols].drop_duplicates("sku_id"), on="sku_id", how="left")
     for c, default in (("product_name", None), ("category", "Unknown"), ("unit_price", np.nan)):
         if c not in panel.columns:
@@ -137,12 +138,18 @@ def build_panel(tables: dict, cfg: dict) -> pd.DataFrame:
     panel["category"] = panel["category"].fillna("Unknown")
     stores = tables.get("stores")
     if stores is not None:
-        cols = [c for c in ("store_id", "format", "city_tier", "size_sqft", "city") if c in stores.columns]
+        cols = [c for c in ("store_id", "store_name", "format", "city_tier", "size_sqft", "city")
+                if c in stores.columns]
         panel = panel.merge(stores[cols].drop_duplicates("store_id"), on="store_id", how="left")
+    if "store_name" not in panel.columns:
+        panel["store_name"] = panel["store_id"]
+    panel["store_name"] = panel["store_name"].fillna(panel["store_id"])
 
     panel = panel.sort_values(["series_id", "date"], kind="stable").reset_index(drop=True)
-    for c in ("store_id", "sku_id", "category", "product_name"):
-        panel[c] = panel[c].astype("category")
+    for c in ("store_id", "sku_id", "category", "product_name", "store_name", "brand", "subcategory", "pack_size",
+              "city", "format"):
+        if c in panel.columns:
+            panel[c] = panel[c].astype("category")
     log.info("Panel built: %d rows (%d series x %d days); observed sales %.2f%%, valid inventory %.2f%%",
              len(panel), n_s, n_d, 100 * panel["sales_observed"].mean(), 100 * panel["inventory_valid"].mean())
     return panel
