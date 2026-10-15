@@ -1,0 +1,20 @@
+# Brief-scale SYNTHETIC benchmark (800 SKUs x 25 stores, about 11M rows) in its own folder, so the small
+# default dataset is never overwritten.
+#   python scripts/generate_synthetic.py --config configs/synthetic_full.yaml
+#   python scripts/run_pipeline.py --config configs/synthetic_full.yaml
+# Measured peak memory is about 2.4 GB for the 400 x 10 set (2M rows); this set is 5.5x larger, so plan for
+# roughly 11-13 GB of free RAM.
+extends: synthetic.yaml
+
+output_root: runs/synthetic_full
+
+dataset:
+  name: synthetic-full
+  base_dir: data/synthetic_full
+  synthetic_size: {skus: 800, stores: 25}
+
+training:
+  inject_series_fraction: 0.15     # ~2,700 of ~18,000 series (cap: inject_max_series 3000), as in the medium set
+
+app:
+  audit_db: runs/synthetic_full/data/app/audit.db

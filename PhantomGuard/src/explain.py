@@ -23,6 +23,18 @@ def _fmt(x, nd=1):
     return "n/a" if x is None or (isinstance(x, float) and np.isnan(x)) else f"{x:.{nd}f}"
 
 
+def chance_text(surprise: float) -> str:
+    """Plain-English odds for P(zero run) = 10**-surprise, e.g. 'about 1 in 270,000'."""
+    if not np.isfinite(surprise) or surprise >= 9:
+        return "less than 1 in 1 billion"
+    p = 10 ** (-surprise)
+    if p >= 0.01:
+        return f"about {p:.0%}" if p >= 0.1 else f"about {p:.1%}"
+    odds = 1 / p
+    digits = int(np.floor(np.log10(odds))) - 1           # keep two significant figures
+    return f"about 1 in {int(round(odds, -digits)):,}"
+
+
 def reasons_for_row(r: pd.Series) -> tuple[list[str], list[str]]:
     """Return (supporting reasons, caveats)."""
     why, caveats = [], []
@@ -31,8 +43,7 @@ def reasons_for_row(r: pd.Series) -> tuple[list[str], list[str]]:
                f"{int(r['on_hand'])} units in stock")
     exp_units = float(r["expected_units_in_streak"])
     if exp_units >= 1:
-        p = 10 ** (-float(r["surprise"])) if r["surprise"] < 300 else 0.0
-        chance = "less than 1 in 1,000" if p < 1e-3 else f"about {p:.1%}"
+        chance = chance_text(float(r["surprise"]))
         units = f"{exp_units:,.0f}" if exp_units >= 20 else f"{exp_units:.1f}"
         why.append(f"UNUSUAL_SILENCE: about {units} units would normally sell in this period; "
                    f"chance of selling none is {chance}")

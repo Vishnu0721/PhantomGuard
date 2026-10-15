@@ -5,7 +5,8 @@ import html
 import pandas as pd
 import streamlit as st
 
-from components.data import get_audit_store, get_config, load_alerts, load_meta, pipeline_ready
+from components.data import get_audit_store, get_config, load_alerts, load_meta, pipeline_ready, product_master
+from components.picklist import picklist_html
 from components.ui import (cause_label, footnote, kpi, money, no_data_message, reasons_html, risk_badge, section,
                            setup_page, store_labels)
 
@@ -122,12 +123,21 @@ with detail_col, st.container(key="card_detail"):
             st.session_state["pg_inspect_store"] = a["store_id"]
             st.switch_page("views/physical_inspection.py")
 
+d1, d2, _ = st.columns([1, 1, 2.2])
+pm = product_master()
+barcodes = pm["barcode"].astype(str).to_dict() if "barcode" in pm.columns else {}
+scope = names.get(store, store) if store != "All stores" else "all stores"
+d1.download_button(f"Printable list · {scope}", picklist_html(q, day, names, barcodes, bool(meta.get("synthetic"))),
+                   file_name=f"phantomguard_checklist_{day:%Y%m%d}_{store if store != 'All stores' else 'all'}.html",
+                   mime="text/html", icon=":material/print:", width="stretch",
+                   help="Opens in a browser; print it (Ctrl+P) - one page per store.")
 export_cols = ["date", "store_id", "store_name", "city", "rank", "sku_id", "product_name", "brand", "pack_size",
                "category", "risk_score", "zero_streak", "on_hand", "expected_units_in_streak",
                "value_missed_to_date", "recoverable_next_h", "cause", "reasons", "caveats"]
 export_cols = [c for c in export_cols if c in q.columns]
-st.download_button("Download pick list (CSV)", q[export_cols].to_csv(index=False).encode("utf-8"),
-                   file_name=f"phantomguard_picklist_{day:%Y%m%d}.csv", mime="text/csv", icon=":material/download:")
+d2.download_button("Pick list (CSV)", q[export_cols].to_csv(index=False).encode("utf-8"),
+                   file_name=f"phantomguard_picklist_{day:%Y%m%d}.csv", mime="text/csv", icon=":material/download:",
+                   width="stretch")
 
 footnote(meta, "Order: risk, then estimated value missed, then SKU code. Risk is a 0-100 ranking score, not a "
                "calibrated probability. Values are estimates.")

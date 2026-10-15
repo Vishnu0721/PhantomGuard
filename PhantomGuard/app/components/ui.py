@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import html
 import math
+from pathlib import Path
 
 import pandas as pd
 import plotly.graph_objects as go
@@ -13,7 +14,11 @@ import streamlit as st
 COLORS = {"blue": "#2563EB", "sky": "#93C5FD", "teal": "#0EA5E9", "amber": "#CA8A04", "red": "#B91C1C",
           "green": "#10B981", "slate": "#94A3B8", "violet": "#4F46E5", "navy": "#1D4ED8"}
 DETECTOR_COLORS = {"rule": COLORS["slate"], "statistical": COLORS["teal"], "supervised": COLORS["violet"],
-                   "hybrid": COLORS["blue"]}
+                   "hybrid": COLORS["blue"], "random": "#CBD5E1"}
+ASSETS = Path(__file__).resolve().parent.parent / "assets"
+LOGO_PNG = ASSETS / "logo.png"
+LOGO_SVG = " ".join((ASSETS / "logo.svg").read_text(encoding="utf-8").split()) if (ASSETS / "logo.svg").exists() else ""
+
 SEQ_BLUE = ["#EFF6FF", "#93C5FD", "#2563EB"]
 SEQ_RISK = ["#DBEAFE", "#F59E0B", "#B91C1C"]
 
@@ -45,8 +50,8 @@ div[class*="st-key-filters"] {background:{surface}; border:1px solid {border}; b
                               box-shadow:{shadow}; padding:10px 16px 2px 16px;}
 [data-testid="stSidebar"] [data-testid="stDateInput"] label p {font-weight:600;}
 .pg-brand {display:flex; align-items:center; gap:10px; margin: 2px 0 14px 0;}
-.pg-logo {width:34px; height:34px; border-radius:10px; background:{brand}; color:#fff; display:flex;
-          align-items:center; justify-content:center; font-weight:800; font-family:"Plus Jakarta Sans",sans-serif;}
+.pg-logo {width:34px; height:34px; flex:0 0 34px; display:flex; align-items:center; justify-content:center;}
+.pg-logo svg {width:34px; height:34px; display:block;}
 .pg-brand .n {font-family:"Plus Jakarta Sans","Inter",sans-serif; font-weight:800; font-size:1.05rem; color:{text};}
 .pg-brand .s {color:{subtle}; font-size:.74rem;}
 .pg-side {color:{text_muted}; font-size:.78rem; line-height:1.6;}
@@ -99,6 +104,70 @@ div[class*="st-key-filters"] {background:{surface}; border:1px solid {border}; b
                           box-shadow:{shadow};}
 [data-testid="stMetricLabel"] {color:{text_muted};}
 [data-testid="stMetricValue"] {font-family:"Plus Jakarta Sans","Inter",sans-serif; font-weight:800;}
+
+/* assumption rows (label + source on the left, input on the right) */
+.pg-group {color:{brand}; font-size:.7rem; font-weight:700; letter-spacing:.08em; text-transform:uppercase;
+           margin:10px 0 0 0; padding-top:8px; border-top:1px solid {border};}
+.pg-group.first {border-top:none; padding-top:0; margin-top:2px;}
+.pg-field .l {color:{text}; font-size:.86rem; font-weight:600; line-height:1.25;}
+.pg-field .s {color:{subtle}; font-size:.72rem; margin-top:1px;}
+.pg-field .s.edited {color:{warn}; font-weight:600;}
+div[class*="st-key-card_inputs"] [data-testid="stVerticalBlock"] {gap:.3rem;}
+div[class*="st-key-card_inputs"] [data-testid="stNumberInput"] input {text-align:right; font-weight:600;}
+.pg-calc {width:100%; border-collapse:collapse; font-size:.85rem;}
+.pg-calc td {padding:8px 10px; border-bottom:1px solid {border}; color:{text}; vertical-align:middle;}
+.pg-calc td.n {width:28px; color:{subtle}; font-weight:700;}
+.pg-calc td.f {color:{text_muted}; font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size:.8rem;}
+.pg-calc td.v {text-align:right; font-weight:700; white-space:nowrap;}
+.pg-calc tr.total td {border-bottom:none; background:{brand_soft}; color:{brand};}
+.pg-calc tr.total td.f {color:{brand};}
+
+/* motion: cards rise in once when mounted, lift slightly on hover */
+@keyframes pgRise {from {opacity:0; transform:translateY(8px);} to {opacity:1; transform:none;}}
+div[class*="st-key-card"], div[class*="st-key-filters"], .pg-card, .pg-head {animation: pgRise .38s ease-out both;}
+div[class*="st-key-card"], .pg-card {transition: box-shadow .2s ease, border-color .2s ease, transform .2s ease;}
+div[class*="st-key-card"]:hover, .pg-card:hover {border-color:{brand_soft_strong}; box-shadow:0 6px 20px #0b18301a;}
+.pg-card:hover {transform: translateY(-2px);}
+@media (prefers-reduced-motion: reduce) {
+  div[class*="st-key-card"], div[class*="st-key-filters"], .pg-card, .pg-head {animation:none; transition:none;}
+}
+[data-testid="stAppDeployButton"] {display:none;}
+
+/* sidebar: a 68px icon rail that opens on hover and pushes the page aside, so nothing is hidden behind it */
+@media (min-width: 768px) {
+  section[data-testid="stSidebar"] {position:fixed !important; top:0; left:0; bottom:0; height:100vh !important;
+      width:68px !important; min-width:68px !important; max-width:68px !important; transform:none !important;
+      margin-left:0 !important; z-index:999990; overflow:hidden; background:{surface};
+      transition: width .24s cubic-bezier(.4,0,.2,1), min-width .24s cubic-bezier(.4,0,.2,1),
+                  max-width .24s cubic-bezier(.4,0,.2,1);}
+  section[data-testid="stSidebar"]:hover, section[data-testid="stSidebar"]:has(input:focus),
+  body:has([data-baseweb="calendar"]) section[data-testid="stSidebar"] {
+      width:264px !important; min-width:264px !important; max-width:264px !important;}
+  section[data-testid="stSidebar"] > div:last-child,
+  [data-testid="stSidebarCollapseButton"], [data-testid="stExpandSidebarButton"],
+  [data-testid="stSidebarHeader"] {display:none !important;}
+  section[data-testid="stSidebar"] [data-testid="stSidebarContent"] {overflow-x:hidden; padding:0 !important;}
+  section[data-testid="stSidebar"] [data-testid="stSidebarUserContent"] {padding:18px 14px 40px 7px; width:264px;}
+  section[data-testid="stSidebar"] [data-testid="stSidebarUserContent"] > div {padding:0 !important;}
+  section[data-testid="stSidebar"] [data-testid="stPageLink-NavLink"] {white-space:nowrap; padding-left:9px;}
+  .pg-brand {white-space:nowrap;}
+  .pg-rail-hide, .pg-brand > div:last-child,
+  section[data-testid="stSidebar"] [data-testid="stPageLink-NavLink"] > span:last-child,
+  section[data-testid="stSidebar"] hr, section[data-testid="stSidebar"] [data-testid="stDateInput"],
+  section[data-testid="stSidebar"] [data-testid="stCaptionContainer"], .pg-side {
+      opacity:0; transition: opacity .12s ease;}
+  section[data-testid="stSidebar"]:hover :is(.pg-rail-hide, .pg-brand > div:last-child, hr, .pg-side,
+      [data-testid="stPageLink-NavLink"] > span:last-child, [data-testid="stDateInput"], [data-testid="stCaptionContainer"]),
+  section[data-testid="stSidebar"]:has(input:focus) :is(.pg-brand > div:last-child, [data-testid="stDateInput"], .pg-side,
+      hr, [data-testid="stPageLink-NavLink"] > span:last-child, [data-testid="stCaptionContainer"]),
+  body:has([data-baseweb="calendar"]) section[data-testid="stSidebar"] [data-testid="stDateInput"] {
+      opacity:1; transition: opacity .18s ease .08s;}
+  section[data-testid="stMain"] {padding-left:68px; transition: padding-left .24s cubic-bezier(.4,0,.2,1);}
+  body:has(section[data-testid="stSidebar"]:hover) section[data-testid="stMain"],
+  body:has(section[data-testid="stSidebar"] input:focus) section[data-testid="stMain"],
+  body:has([data-baseweb="calendar"]) section[data-testid="stMain"] {padding-left:264px;}
+  .block-container {padding-left:2.5rem; padding-right:2.5rem;}
+}
 </style>
 """
 
@@ -123,22 +192,18 @@ def theme_type() -> str:
         return "light"
 
 
-def setup_page(title: str, subtitle: str = "", meta: dict | None = None, day=None) -> None:
-    pal = PALETTES[theme_type()]
+def inject_css() -> None:
     css = CSS
-    for key, val in pal.items():
+    for key, val in PALETTES[theme_type()].items():
         css = css.replace("{" + key + "}", val)
     st.markdown(css, unsafe_allow_html=True)
-    chips = []
-    if day is not None:
-        chips.append(f'<span class="pg-chip brand">{pd.Timestamp(day):%a, %d %b %Y}</span>')
-    if meta and meta.get("synthetic"):
-        chips.append('<span class="pg-chip warn" title="Generated locally for development. Not real retail data '
-                     'and not official challenge results.">Synthetic data</span>')
+
+
+def setup_page(title: str, subtitle: str = "", meta: dict | None = None, day=None) -> None:
+    inject_css()
     st.markdown(f'<div class="pg-head"><div><div class="pg-eyebrow">PhantomGuard</div>'
                 f'<div class="pg-title">{html.escape(title)}</div>'
-                f'<div class="pg-sub">{html.escape(subtitle)}</div></div>'
-                f'<div class="pg-chips">{"".join(chips)}</div></div>', unsafe_allow_html=True)
+                f'<div class="pg-sub">{html.escape(subtitle)}</div></div></div>', unsafe_allow_html=True)
     _plotly_theme()
 
 

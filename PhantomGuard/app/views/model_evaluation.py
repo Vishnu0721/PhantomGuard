@@ -26,6 +26,10 @@ COLS = {"precision_at_k_per_prediction_count": f"P@{k}", "precision_at_k_fixed_k
         "pr_auc_candidates": "PR-AUC"}
 
 
+def metric_formats(t: pd.DataFrame) -> dict:
+    return {c: st.column_config.NumberColumn(format="%.1f" if "delay" in c else "%.3f") for c in t.columns[1:]}
+
+
 def table(results: dict) -> pd.DataFrame:
     rows = []
     for det, m in results.items():
@@ -42,7 +46,13 @@ with tab1:
                     "labels read only after predictions are fixed")
             t = table(ev["results"])
             st.dataframe(t, hide_index=True, width="stretch",
-                         column_config={c: st.column_config.NumberColumn(format="%.3f") for c in t.columns[1:]})
+                         column_config=metric_formats(t))
+            rnd = ev["results"].get("random")
+            if rnd:
+                st.caption(f"**random** is a reference point: its P@{k} is the expected precision of picking eligible "
+                           f"candidates at random. Picking at random from every item with recorded stock would give "
+                           f"{rnd['precision_random_in_stock']:.1%}. Its recall and delay come from one seeded random "
+                           f"ranking.")
         st.write("")
         g1, g2 = st.columns(2, gap="medium")
         with g1, st.container(key="card_evalbar"):
@@ -66,6 +76,42 @@ with tab1:
                                    line=dict(color=DETECTOR_COLORS.get(det), width=2))
                 f2.update_layout(height=300, yaxis=dict(range=[0, 1]))
                 st.plotly_chart(f2, width="stretch", config={"displayModeBar": False})
+        per_store = load_report_csv("per_store_test.csv")
+        if len(per_store):
+            st.write("")
+            with st.container(key="card_stores"):
+                prim = meta["primary_detector"]
+                section("By store", f"{prim} detector vs rule and random · weakest stores first")
+                ps = per_store.pivot_table(index=["store_id", "store"], columns="detector",
+                                           values="precision_at_k_per_prediction_count").reset_index()
+                mine = per_store[per_store["detector"] == prim].set_index("store_id")
+                if "precision_at_k_ceiling" in mine.columns:
+                    ps["ceiling"] = ps["store_id"].map(mine["precision_at_k_ceiling"])
+                ps["recall"] = ps["store_id"].map(mine["recall_at_k"])
+                ps["episodes caught"] = ps["store_id"].map(mine["event_recall"])
+                ps["delay (d)"] = ps["store_id"].map(mine["detection_delay_median_days"])
+                ps = ps.sort_values(prim)
+                show = ["store"] + [d for d in (prim, "ceiling", "rule", "random") if d in ps.columns] + \
+                       ["recall", "episodes caught", "delay (d)"]
+                s1, s2 = st.columns([1.25, 1], gap="medium")
+                s1.dataframe(ps[show].rename(columns={"store": "Store", prim: f"P@{k} {prim}", "rule": f"P@{k} rule",
+                                                      "random": f"P@{k} random"}),
+                             hide_index=True, width="stretch",
+                             column_config={c: st.column_config.NumberColumn(format="%.3f")
+                                            for c in [f"P@{k} {prim}", f"P@{k} rule", f"P@{k} random", "recall",
+                                                      "episodes caught"]}
+                             | {"delay (d)": st.column_config.NumberColumn(format="%.0f"),
+                                "ceiling": st.column_config.NumberColumn(f"P@{k} ceiling", format="%.3f",
+                                                                         help="Best possible P@K for this store")})
+                s1.caption("A low ceiling means the store had few phantoms per day, not that the detector missed them.")
+                long = ps.melt(id_vars="store", value_vars=[d for d in (prim, "rule", "random") if d in ps.columns],
+                               var_name="Detector", value_name="P@K")
+                long["store"] = long["store"].str.split(",").str[0]
+                fs = px.bar(long, x="P@K", y="store", color="Detector", orientation="h", barmode="group",
+                            color_discrete_map=DETECTOR_COLORS, labels={"store": "", "P@K": f"Precision@{k}"})
+                fs.update_layout(height=max(260, 34 * len(ps) + 80), xaxis=dict(range=[0, 1]), margin=dict(t=44),
+                                 legend=dict(orientation="h", y=1.02, yanchor="bottom", x=0, title_text=""))
+                s2.plotly_chart(fs, width="stretch", config={"displayModeBar": False})
         bands = ev["results"][meta["primary_detector"]].get("by_velocity_band", {})
         chk = ev.get("cause_hint_check_SYNTHETIC")
         if bands or chk:
@@ -95,7 +141,7 @@ with tab1:
                    "supervised model was trained on the same injection process, which favours it.")
         t = table(dev)
         st.dataframe(t, hide_index=True, width="stretch",
-                     column_config={c: st.column_config.NumberColumn(format="%.3f") for c in t.columns[1:]})
+                     column_config=metric_formats(t))
     official = get_paths().reports / "official_evaluator_output.txt"
     if official.exists():
         st.subheader("Official evaluator output")
@@ -115,7 +161,17 @@ with tab2:
 
 with tab3:
     sup = meta.get("supervised", {})
-    flat = {k_: v for k_, v in sup.items() if k_ not in ("feature_importance_gain", "features")}
+    cw = sup.get("class_weight")
+    if cw:
+        section("Rare-case weighting", f"chosen: {cw['chosen']} · compared on {cw['selected_on']}")
+        st.dataframe(pd.DataFrame([{"Option": n, "Positive weight": e.get("scale_pos_weight"),
+                                    "Validation AP (supervised)": e.get("val_ap_supervised"),
+                                    "Validation AP (hybrid)": e.get("val_ap_hybrid")}
+                                   for n, e in cw["candidates"].items()]),
+                     hide_index=True, width="stretch",
+                     column_config={c: st.column_config.NumberColumn(format="%.4f")
+                                    for c in ("Validation AP (supervised)", "Validation AP (hybrid)")})
+    flat = {k_: v for k_, v in sup.items() if k_ not in ("feature_importance_gain", "features", "class_weight")}
     st.dataframe(pd.DataFrame({"Setting": [k_.replace("_", " ") for k_ in flat], "Value": [str(v) for v in flat.values()]}),
                  hide_index=True, width="stretch")
     imp = sup.get("feature_importance_gain")

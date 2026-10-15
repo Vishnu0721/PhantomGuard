@@ -69,6 +69,15 @@ def metrics_from_alerts(alerts: pd.DataFrame, truth: pd.DataFrame, candidates: p
         "detection_delay_median_days": float(per_ep["delay"].median()) if per_ep["detected"].any() else float("nan"),
         "detection_delay_mean_days": float(per_ep["delay"].mean()) if per_ep["detected"].any() else float("nan"),
     })
+    det_ep = per_ep[per_ep["detected"]]
+    res.update({
+        "episode_length_mean_days": float(per_ep["length"].mean()) if len(per_ep) else float("nan"),
+        "detected_episode_length_mean_days": float(det_ep["length"].mean()) if len(det_ep) else float("nan"),
+        # day of the episode on which it was first flagged (1 = its first day)
+        "detection_day_mean": float((det_ep["delay"] + 1).mean()) if len(det_ep) else float("nan"),
+        # phantom days that would not have happened if each flagged episode were fixed the day it was flagged
+        "phantom_days_after_first_flag": int((det_ep["length"] - det_ep["delay"] - 1).sum()) if len(det_ep) else 0,
+    })
     if candidates is not None and len(candidates):
         from sklearn.metrics import average_precision_score
         c = candidates[["date", "store_id", "sku_id", score_col]].copy()
@@ -94,10 +103,84 @@ def metrics_from_alerts(alerts: pd.DataFrame, truth: pd.DataFrame, candidates: p
     return res
 
 
+def _split_rows(p: pd.DataFrame, split: str, detectors: list[str]) -> pd.DataFrame:
+    """Rows of one split with only the columns ranking and evaluation need (keeps memory flat)."""
+    cols = ["date", "store_id", "sku_id", "candidate", "split", "on_hand", "est_value_missed", "velocity_band"]
+    cols += [f"{kind}_{d}" for d in detectors for kind in ("score", "risk")]
+    return p.loc[p["split"].to_numpy() == split, [c for c in cols if c in p.columns]]
+
+
+def per_store_metrics(alerts: pd.DataFrame, truth: pd.DataFrame, k: int,
+                      candidates: pd.DataFrame | None = None) -> dict:
+    """Precision@K, its ceiling, recall, event recall and delay for each store separately."""
+    out = {}
+    t_store = truth.assign(store_id=truth["store_id"].astype(str))
+    c_store = None
+    if candidates is not None:
+        c_store = candidates.assign(store_id=candidates["store_id"].astype(str))
+    keys = ("alerts", "hits", "positive_rows", "precision_at_k_per_prediction_count", "precision_at_k_ceiling",
+            "recall_at_k", "episodes", "event_recall", "detection_delay_median_days")
+    for sid, a in alerts.groupby("store_id"):
+        cs = c_store[c_store["store_id"] == str(sid)] if c_store is not None else None
+        m = metrics_from_alerts(a, t_store[t_store["store_id"] == str(sid)], cs, k)
+        out[str(sid)] = {key: m.get(key, float("nan")) for key in keys}
+    return out
+
+
+def _with_breakdowns(m: dict, alerts: pd.DataFrame, t: pd.DataFrame, pos: set, k: int,
+                     candidates: pd.DataFrame | None = None) -> dict:
+    hit = np.array([(d, s, k_) in pos for d, s, k_ in
+                    zip(alerts["date"].to_numpy(), alerts["store_id"], alerts["sku_id"])], dtype=bool)
+    if "velocity_band" in alerts.columns:
+        m["by_velocity_band"] = {
+            str(band): {"alerts": int(len(ix)), "hit_rate": float(hit[ix].mean())}
+            for band, ix in alerts.groupby("velocity_band", observed=True).indices.items()}
+    m["by_store"] = per_store_metrics(alerts, t, k, candidates)
+    return m
+
+
+def random_baseline(sub: pd.DataFrame, truth: pd.DataFrame, k: int, seed: int = 0) -> dict:
+    """What picking items at random would achieve on the same store-days.
+
+    Precision fields are exact expectations: picking min(K, n) of a store-day's n candidates at random
+    has expected precision = positives / n. `precision_random_in_stock` is the same expectation when picking
+    from every item with recorded stock (no eligibility filter). Recall, event recall and delay come from one
+    seeded random ranking of the candidates.
+    """
+    pos = set(zip(truth["date"].to_numpy(), truth["store_id"].astype(str), truth["sku_id"].astype(str)))
+    keys = ["date", "store_id", "sku_id"]
+    frame = sub[keys + [c for c in ("candidate", "on_hand", "est_value_missed", "velocity_band") if c in sub.columns]].copy()
+    frame["store_id"] = frame["store_id"].astype(str)
+    frame["sku_id"] = frame["sku_id"].astype(str)
+    frame["y"] = [(d, s, q) in pos for d, s, q in zip(frame["date"].to_numpy(), frame["store_id"], frame["sku_id"])]
+
+    cand = frame[frame["candidate"]]
+    sd = cand.groupby(["date", "store_id"])["y"].agg(["sum", "size"])
+    stock = frame[frame["on_hand"] > 0] if "on_hand" in frame.columns else frame
+    sd_stock = stock.groupby(["date", "store_id"])["y"].mean()
+
+    rng = np.random.default_rng(seed)
+    frame["score_random"] = np.where(frame["candidate"], rng.random(len(frame)), np.nan)
+    frame["risk_random"] = 100.0 * frame["score_random"]
+    alerts = rank_top_k(frame, "random", k)
+    cands = frame.loc[frame["candidate"], keys + ["score_random"]].rename(columns={"score_random": "score"})
+    m = metrics_from_alerts(alerts, truth, cands, k)
+    m["precision_at_k_per_prediction_count"] = float((sd["sum"] / sd["size"]).mean()) if len(sd) else float("nan")
+    m["precision_at_k_fixed_k"] = float((np.minimum(sd["size"], k) * sd["sum"] / sd["size"] / k).mean()) \
+        if len(sd) else float("nan")
+    m["precision_random_in_stock"] = float(sd_stock.mean()) if len(sd_stock) else float("nan")
+    m["method"] = (f"expected precision of random picks; recall/event recall/delay from one random ranking "
+                   f"(seed {seed})")
+    return _with_breakdowns(m, alerts, truth, pos, k, cands)
+
+
 def evaluate_detectors(p: pd.DataFrame, truth: pd.DataFrame, detectors: list[str], k: int, split: str,
-                       by_band: bool = True) -> dict:
-    """Evaluate each detector on rows of the given split against the given truth rows."""
-    sub = p[p["split"] == split]
+                       by_band: bool = True, include_random: bool = False) -> dict:
+    """Evaluate each detector on rows of the given split against the given truth rows.
+
+    by_band adds hit rate by velocity band and per-store metrics. include_random adds a `random` entry
+    (a reference point only; it is never a candidate for the primary detector)."""
+    sub = _split_rows(p, split, detectors)
     dates = sub["date"].unique()
     t = truth[truth["date"].isin(dates)]
     pos = set(zip(t["date"].to_numpy(), t["store_id"], t["sku_id"]))
@@ -107,19 +190,15 @@ def evaluate_detectors(p: pd.DataFrame, truth: pd.DataFrame, detectors: list[str
         cands = sub.loc[sub["candidate"], ["date", "store_id", "sku_id", f"score_{det}"]].rename(
             columns={f"score_{det}": "score"})
         m = metrics_from_alerts(alerts, t, cands, k)
-        if by_band:
-            hit = np.array([(d, s, k_) in pos for d, s, k_ in
-                            zip(alerts["date"].to_numpy(), alerts["store_id"], alerts["sku_id"])])
-            m["by_velocity_band"] = {
-                band: {"alerts": int(len(ix)), "hit_rate": float(hit[ix].mean())}
-                for band, ix in alerts.groupby("velocity_band").indices.items()}
-        out[det] = m
+        out[det] = _with_breakdowns(m, alerts, t, pos, k, cands) if by_band else m
+    if include_random:
+        out["random"] = random_baseline(sub, t, k)
     return out
 
 
 def daily_precision(p: pd.DataFrame, truth: pd.DataFrame, detectors: list[str], k: int, split: str) -> pd.DataFrame:
     """Precision@K per day (mean over that day's store-days), one column per detector."""
-    sub = p[p["split"] == split]
+    sub = _split_rows(p, split, detectors)
     pos = set(zip(truth["date"].to_numpy(), truth["store_id"], truth["sku_id"]))
     frames = []
     for det in detectors:

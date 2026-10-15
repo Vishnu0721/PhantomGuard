@@ -77,6 +77,18 @@ def test_scores_are_bounded(tiny_features):
         assert feats.loc[~feats["candidate"], f"score_{det}"].isna().all()
 
 
+@pytest.mark.parametrize("surprise,text", [
+    (np.log10(268_431), "about 1 in 270,000"),
+    (np.log10(200), "about 1 in 200"),
+    (-np.log10(0.25), "about 25%"),
+    (-np.log10(0.034), "about 3.4%"),
+    (12.0, "less than 1 in 1 billion"),
+])
+def test_chance_text_gives_plain_odds(surprise, text):
+    from src.explain import chance_text
+    assert chance_text(surprise) == text
+
+
 def test_features_do_not_depend_on_hidden_labels(tiny_cfg, tiny_panel, tiny_features, tmp_path):
     """Recompute features with the hidden label file pointed elsewhere: results must be identical."""
     import copy

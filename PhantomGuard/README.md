@@ -11,21 +11,79 @@ itself.
 > are labelled synthetic, and every number quoted below is a **synthetic benchmark, not an official or
 > real-world result**. To switch to the real files, see "Using the official dataset".
 
-## Quick start
+## Quick start (Windows PowerShell)
 
-```bash
-pip install -r requirements.txt
-python scripts/generate_synthetic.py          # 100 SKUs x 5 stores x 546 days (add --full for 800 x 25)
-python scripts/run_pipeline.py                # validate -> features -> train -> score -> evaluate -> export
-streamlit run app/dashboard.py                # http://localhost:8501
-python -m pytest -q                           # 33 tests (1 skipped until evaluate.py is supplied)
+Needs Python 3.10 or newer (tested on 3.11). **Run every command from the `PhantomGuard` folder**, not from
+`D:\R1`. `requirements.txt`, `scripts/` and `app/` all live there, so commands run from the parent folder fail
+with "No such file or directory".
+
+**Step 1 - go to the project folder**
+
+```powershell
+cd D:\R1\PhantomGuard
 ```
 
-Optional larger benchmark (about 7 minutes):
+**Step 2 - install the packages (first time only)**
+
+```powershell
+python -m pip install -r requirements.txt
+```
+
+**Step 3 - build the data and run the model (first time only, about 1 minute)**
+
+```powershell
+python scripts/generate_synthetic.py      # 100 SKUs x 5 stores x 546 days -> data/synthetic/
+python scripts/run_pipeline.py            # validate -> features -> train -> score -> evaluate -> export
+```
+
+Skip this step if `data/processed/` already holds the pipeline output. Re-run it only after changing the
+code, the config or the data.
+
+**Step 4 - open the dashboard**
+
+```powershell
+python -m streamlit run app/dashboard.py
+```
+
+The dashboard opens at <http://localhost:8501>. If it does not open by itself, paste that address into the
+browser. Use the left menu to move between the six pages. Press `Ctrl+C` in the terminal to stop it.
+
+If port 8501 is busy, run `python -m streamlit run app/dashboard.py --server.port 8502` and open
+<http://localhost:8502>. If the dashboard says the pipeline output is missing, go back to Step 3.
+
+**Optional - run the tests**
+
+```powershell
+python -m pytest -q                       # 40 tests (1 skipped until evaluate.py is supplied)
+```
+
+### Common problems
+
+| Message | Fix |
+|---|---|
+| `Could not open requirements file` | You are in the wrong folder. Run `cd D:\R1\PhantomGuard` first |
+| `'streamlit' is not recognized` | Use `python -m streamlit run app/dashboard.py` |
+| `ModuleNotFoundError: No module named ...` | Repeat Step 2 |
+| Dashboard shows no data | Repeat Step 3 |
+| Red buttons or colours | **⋮** menu → Settings → Theme → choose "Custom Theme" |
+| Old layout after an update | Stop the dashboard with `Ctrl+C` and start it again (Step 4) |
+
+### Larger datasets (optional)
+
+Larger benchmark (400 x 10, about 3 minutes, peak about 2.4 GB RAM):
 
 ```bash
 python scripts/generate_synthetic.py --config configs/synthetic_medium.yaml
 python scripts/run_pipeline.py --config configs/synthetic_medium.yaml
+```
+
+Full-size benchmark (800 x 25). `--full` writes to `data/synthetic_full/` and `runs/synthetic_full/`, so the
+small dataset is never overwritten. Estimated peak is 11-13 GB RAM; it has not been run on the 16 GB
+development machine yet, so no full-size results are reported.
+
+```bash
+python scripts/generate_synthetic.py --full
+python scripts/run_pipeline.py --config configs/synthetic_full.yaml
 ```
 
 Other commands: `python scripts/validate_data.py`, `python scripts/export_predictions.py [--detector statistical]`,
@@ -41,10 +99,10 @@ Other commands: `python scripts/validate_data.py`, `python scripts/export_predic
 | Expected demand | `src/demand_forecasting.py` | Statistical model (category weekday/month/promo/holiday factors x deseasonalised base) vs LightGBM Poisson; picks the one with lower validation deviance. **Frozen baseline**: during a zero streak, history features come from the streak's first day, so a phantom cannot drag its own expectation to zero |
 | Features | `src/feature_engineering.py` | Zero streak, NB "surprise", units expected in streak, peer-store ratio (leave-one-out), store-wide zero share / closure, trend, days of cover, unchanged-stock days, delivery before streak, promo/holiday in streak |
 | Detectors | `src/anomaly_detection.py` | **rule** (zero streak), **statistical** (-log10 P(zero run) under Negative Binomial, damped when peers also stop selling), **supervised** (LightGBM on injected episodes), **hybrid** (mean of statistical + supervised) |
-| Training data | `src/injection.py`, `src/train_model.py` | Injects phantom episodes (sales -> 0, recorded stock frozen) into train/validation history; drops unreliable negatives (PU learning) |
+| Training data | `src/injection.py`, `src/train_model.py` | Injects phantom episodes (sales -> 0, recorded stock frozen) into train/validation history; drops unreliable negatives (PU learning). `training.class_weight: auto` trains with and without rare-case weighting and keeps weighting only if validation AP (on injected episodes) improves by more than 0.002 |
 | Ranking | `src/ranking.py` | Top 20 per store-day; ties broken by score desc, then estimated value desc, then SKU asc |
-| Explanations | `src/explain.py`, `src/cause_analysis.py` | Reason codes, caveats (slow mover, peers also low, declining demand, store-wide zeros), LightGBM contributions, possible-cause hints |
-| Evaluation | `src/evaluation.py` | **Only module that reads hidden labels**, and only after predictions are exported |
+| Explanations | `src/explain.py`, `src/cause_analysis.py` | Reason codes with plain odds for the zero run under normal demand (e.g. "about 1 in 270,000"), caveats (slow mover, peers also low, declining demand, store-wide zeros), LightGBM contributions, possible-cause hints |
+| Evaluation | `src/evaluation.py` | **Only module that reads hidden labels**, and only after predictions are exported. Adds a random baseline (expected precision = phantom share of candidates per store-day) and per-store results (`reports/per_store_test.csv`) |
 | Revenue | `src/revenue_estimation.py` | Value missed so far, recoverable value over the next 7 days, inspection cost; incidents de-duplicated |
 | Audit | `src/audit_service.py` | SQLite log with 6 outcomes, audit precision, export of labels for a *reviewed* retraining run |
 
@@ -67,13 +125,66 @@ Other commands: `python scripts/validate_data.py`, `python scripts/export_predic
 
 The brand names are made up and the data is not real.
 
-**Dashboard pages.** The app has five pages. Stores appear by name (e.g. "Indiranagar, Bengaluru"), causes use plain labels, and disclaimers sit in a footnote on each page:
+**Dashboard layout.**
+- **Sidebar:** a narrow strip of page icons on the left. Moving the mouse over it opens the full menu
+  (pages, business date, dataset and model info) and pushes the page aside, so nothing is hidden. Moving
+  away closes it again. The menu stays open while the date picker is in use. On screens narrower than 768 px,
+  Streamlit's normal sidebar is used.
+- **Logo:** `app/assets/logo.svg` is a shield with a shelf, a real item and a dashed "phantom" item. It is
+  shown in the sidebar, and `logo.png` is the browser-tab icon.
+- **Motion:** cards fade in when a page opens and lift slightly on hover. This is switched off when the
+  system asks for reduced motion.
+- **Labels:** the business date is shown in the sidebar, and the synthetic-data notice is in the sidebar
+  and in the footnote of every page.
+
+**Dashboard pages.** The app has six pages. Stores appear by name (e.g. "Indiranagar, Bengaluru"), causes use plain labels, and disclaimers sit in a footnote on each page:
 - **Executive Overview:** KPIs, high-risk trend, stores, categories and likely causes.
 - **Daily Priority Queue:** a filter bar and a compact list. Selecting a row opens a detail panel with the
-  reasons, plus Investigate and Record check buttons. A CSV pick list is available.
+  reasons, plus Investigate and Record check buttons. Downloads: a printable "Today's 20" list (HTML, one
+  A4 page per store with barcode, stock, where to look and result boxes; print or save as PDF from the
+  browser) and a CSV pick list.
 - **SKU Investigation:** item master (brand, pack, MRP, barcode), sales vs expected vs recorded stock, peer stores, reasons, risk by detector.
 - **Physical Inspection:** an optional PIN set via `.env`, a form and the audit log.
-- **Model Evaluation:** detector comparison, ceiling, daily precision, demand model, feature importance, methods and limits.
+- **Model Evaluation:** detector comparison with the random baseline, ceiling, results by store, daily precision, demand model, rare-case weighting choice, feature importance, methods and limits.
+- **Savings Calculator:** annual savings for a chain from editable inputs. One preset fills the inputs
+  measured on the loaded (synthetic) run; the other reproduces the slide 7 example, whose inputs are
+  placeholders. Every input shows where its value comes from. These are estimates, not observed savings.
+  See "How the savings calculator works" below.
+
+**How the savings calculator works.** It estimates the margin a chain stops losing in a year because
+phantoms are flagged early, minus the staff cost of the daily checks. Only the days after the first flag
+count as saved.
+
+| Step | Formula | Measured preset (synthetic) |
+|---|---|---:|
+| 1. Phantom days a year | pairs × 365 × phantom share of days | 20,000 × 365 × 3.56% = 259,880 |
+| 2. Episodes | phantom days ÷ average episode length | ÷ 11.2 = 23,204 |
+| 3. Caught early | episodes × episodes caught (%) | × 70.3% = 16,312 |
+| 4. Sales-days saved | caught × (length of caught episodes − flagged on day) | × (15.5 − 1.6) = 226,738 |
+| 5. Margin on sales saved | sales-days × units per day × price × gross margin | × 2.26 × ₹141 × 25% = ₹1.81 Cr |
+| 6. Checking cost | stores × 20 checks × 365 × minutes per check × hourly wage | 25 × 20 × 365 × 3 min × ₹150/h = ₹13.69 L |
+| 7. **Net saving** | margin − checking cost | **₹1.67 Cr a year** |
+
+- **Where the inputs come from:**
+  - The phantom share, episode lengths, catch rate and flag day are measured on the synthetic test split
+    (hybrid detector).
+  - Units and price are the typical flagged item in the data.
+  - The margin, minutes per check and wage are assumptions.
+  - The chain size comes from the problem statement.
+- **Slide 7 preset:** 3% phantoms, 21-day episodes, 60% caught, flagged on day 4, 1.5 units a day, ₹250 and
+  2-minute checks give ₹99.72 L − ₹9.13 L = ₹90.60 L, matching slide 7.
+- **Cross-check:** with the measured preset, the sales-days saved equal the benchmark's measured "phantom
+  days after the first flag", scaled to 20,000 pairs and a full year.
+- **On the page:**
+  - Four cards: phantom days, caught early, margin protected, and net saving with how many times the
+    checking cost it is.
+  - A waterfall chart from margin to net saving.
+  - A chart of net saving against the catch rate, with the break-even point (about 5% caught with the
+    measured inputs).
+  - The step table above, recomputed live.
+  - Edited fields turn amber, and **Reset** restores the preset.
+- **Limits:** the result is margin on sales that would otherwise be lost, not recovered or verified revenue.
+  The checking cost assumes all 20 daily check slots are used in every store.
 
 ## Synthetic benchmark results (test split Apr-Jun 2026, top-20 per store-day)
 
@@ -82,16 +193,26 @@ These are **synthetic benchmark** numbers only. Full tables are in `reports/eval
 
 **Medium synthetic set (400 SKUs x 10 stores, 3,659 ranged SKU-store series, 3.9% phantom rows).** P@20 is not capped by the candidate count here.
 
-| Detector | P@20 | P@20 ceiling | PR-AUC | Median detection delay |
-|---|---:|---:|---:|---:|
-| rule baseline | 0.583 | 0.697 | 0.747 | 5 days |
-| statistical | 0.654 | 0.697 | 0.948 | 1 day |
-| supervised | 0.643 | 0.697 | 0.816 | 1 day |
-| **hybrid (default)** | **0.651** | 0.697 | **0.948** | **1 day** |
+| Detector | P@20 | P@20 ceiling | PR-AUC | Median detection delay | Event recall (episodes of 3+ days) |
+|---|---:|---:|---:|---:|---:|
+| random (expected) | 0.153 | 0.697 | 0.153 | 2 days | 0.939 |
+| rule baseline | 0.583 | 0.697 | 0.747 | 5 days | 0.884 |
+| statistical | 0.654 | 0.697 | 0.948 | 1 day | 0.974 |
+| supervised | 0.644 | 0.697 | 0.770 | 1 day | 0.976 |
+| **hybrid (default)** | **0.652** | 0.697 | **0.949** | **1 day** | 0.974 |
 
-**Small default set (100 SKUs x 5 stores, 477 series, 2.8% phantom rows).** Few phantoms fall on each store-day, so every detector reaches the P@20 ceiling of 0.164 (0.160 to 0.163). PR-AUC still separates them: rule 0.75, statistical 0.93, supervised 0.88 and hybrid 0.93.
+- **Random baseline.** The random baseline's 0.153 is high because stale-stock candidates are already
+  enriched with phantoms. Among all in-stock items the phantom share is 4.2%. Its event recall is close to the
+  detectors' because long episodes get flagged eventually by chance, so use P@20, PR-AUC and delay to compare
+  detectors, not event recall.
+- **Rare-case weighting.** Auto mode chose `balanced`: hybrid validation AP rose from 0.922 to 0.934. The
+  supervised model alone lost test PR-AUC (0.816 to 0.770), while hybrid was unchanged (0.948 to 0.949).
+- **By store (hybrid).** P@20 ranges from 0.29 (VJA105, ceiling 0.32) to 0.91 (CHN104, ceiling 0.95), and
+  every store is within 0.06 of its own ceiling. A low score mostly means that store had few phantoms per day.
 
-Hit rate by sales speed (medium set, hybrid): fast 0.76, medium 0.49, slow 0.20. Slow movers remain hard.
+**Small default set (100 SKUs x 5 stores, 477 series, 2.8% phantom rows).** Few phantoms fall on each store-day, so every detector reaches the P@20 ceiling of 0.164 (0.160 to 0.163; random 0.138). PR-AUC still separates them: random 0.13, rule 0.75, statistical 0.93, supervised 0.85 and hybrid 0.93.
+
+Hit rate by sales speed (medium set, hybrid): fast 0.79, medium 0.45, slow 0.16. Slow movers remain hard.
 
 ## Using the official dataset
 
@@ -127,7 +248,7 @@ Official results must be reported separately from the synthetic benchmarks above
    recovery rate, horizon, inspection time and wage. "Value missed so far" grows with long zero streaks
    and can overstate losses for silent slow movers.
 7. **Slow movers are hard.** A gap of a few days is normal for them, so detection there is weak (hit rate
-   about 0.23).
+   about 0.16 on the medium set).
 8. **Only phantoms that cause zero-sale days are covered.** Partial phantoms, where some units are on the
    shelf, and misplaced items that still sell occasionally are mostly out of scope.
 9. **Store closures are inferred.** They are detected from store-wide zero sales among fast movers.
@@ -140,10 +261,10 @@ Official results must be reported separately from the synthetic benchmarks above
 ## Project layout
 
 ```
-configs/      synthetic.yaml, synthetic_medium.yaml, real_template.yaml
+configs/      synthetic.yaml, synthetic_medium.yaml, synthetic_full.yaml, real_template.yaml
 src/          pipeline modules (see table above)
 scripts/      generate_synthetic, validate_data, run_pipeline, export_predictions, run_official_evaluator
-app/          dashboard.py, views/ (pages A-E), components/
+app/          dashboard.py, views/ (six pages), components/ (incl. printable pick list), assets/ (logo)
 tests/        pytest suite (tiny synthetic dataset built in a temp folder)
 data/         synthetic/ (generated), processed/, app/audit.db
 reports/      data_validation.md, evaluation.md, daily_precision_test.csv, injected_episodes.csv

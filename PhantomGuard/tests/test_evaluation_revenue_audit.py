@@ -28,6 +28,10 @@ def test_precision_recall_and_event_metrics():
     assert m["episodes"] == 2                       # A (3 days) and Z (1 day)
     assert m["event_recall"] == pytest.approx(0.5)
     assert m["detection_delay_median_days"] == pytest.approx(1.0)   # A started 01-01, first flagged 01-02
+    assert m["episode_length_mean_days"] == pytest.approx(2.0)      # A 3 days, Z 1 day
+    assert m["detected_episode_length_mean_days"] == pytest.approx(3.0)
+    assert m["detection_day_mean"] == pytest.approx(2.0)            # flagged on A's 2nd day
+    assert m["phantom_days_after_first_flag"] == 1                  # only 01-03 follows the first flag
 
 
 def test_ceiling_metric_with_candidates():
@@ -38,6 +42,33 @@ def test_ceiling_metric_with_candidates():
     m = metrics_from_alerts(alerts, truth, cands, k=2)
     assert m["precision_at_k_ceiling"] == pytest.approx(0.5)
     assert m["pr_auc_candidates"] == pytest.approx(1 / 3)
+
+
+def test_random_baseline_expected_precision():
+    from src.evaluation import random_baseline
+    d = _d("2025-01-01")
+    sub = pd.DataFrame({
+        "date": [d] * 10, "store_id": ["S1"] * 10, "sku_id": list("ABCDEFGHIJ"),
+        "candidate": [True] * 4 + [False] * 6, "on_hand": [5] * 10, "est_value_missed": [1.0] * 10,
+        "velocity_band": ["fast"] * 10})
+    truth = pd.DataFrame({"date": [d], "store_id": ["S1"], "sku_id": ["A"]})
+    m = random_baseline(sub, truth, k=2)
+    assert m["precision_at_k_per_prediction_count"] == pytest.approx(1 / 4)   # 1 phantom among 4 candidates
+    assert m["precision_at_k_fixed_k"] == pytest.approx(1 / 4)
+    assert m["precision_random_in_stock"] == pytest.approx(1 / 10)            # 1 phantom among 10 stocked items
+    assert m["alerts"] == 2 and set(m["by_store"]) == {"S1"}
+
+
+def test_per_store_metrics_split_by_store():
+    from src.evaluation import per_store_metrics
+    d = _d("2025-01-01")
+    alerts = pd.DataFrame({"date": [d] * 4, "store_id": ["S1", "S1", "S2", "S2"], "sku_id": ["A", "B", "A", "B"],
+                           "rank": [1, 2, 1, 2]})
+    truth = pd.DataFrame({"date": [d, d], "store_id": ["S1", "S2"], "sku_id": ["A", "C"]})
+    out = per_store_metrics(alerts, truth, k=2)
+    assert out["S1"]["precision_at_k_per_prediction_count"] == pytest.approx(0.5)
+    assert out["S2"]["precision_at_k_per_prediction_count"] == pytest.approx(0.0)
+    assert out["S2"]["recall_at_k"] == pytest.approx(0.0)
 
 
 def _cfg():

@@ -2,6 +2,7 @@
 training -> scoring -> ranking + reasons + causes + revenue -> evaluation -> export."""
 from __future__ import annotations
 
+import gc
 import pickle
 import time
 from datetime import datetime
@@ -17,6 +18,7 @@ from .data_validation import validate, write_report
 from .evaluation import (comparison_table, daily_precision, evaluate_detectors, injected_truth,
                          load_hidden_labels)
 from .explain import add_reason_codes, model_drivers
+from .demand_forecasting import add_history, fit_demand
 from .feature_engineering import build_features
 from .injection import inject_episodes
 from .preprocessing import build_panel
@@ -68,11 +70,16 @@ def run(config_path=None, skip_supervised: bool = False) -> dict:
     if report["status"] == "error":
         raise RuntimeError("Data validation failed; see reports/data_validation.md")
     panel = build_panel(tables, cfg)
+    del tables
 
-    log.info("Fitting demand models and building features")
-    feats, demand_state = build_features(panel, cfg)
+    log.info("Fitting demand models")
+    hist = add_history(panel.copy(), cfg)
+    demand_state = fit_demand(hist, cfg)
+    del hist
+    gc.collect()
 
     # ---- supervised detector on injected episodes ----
+    # runs before the real feature panel is built so the two large frames are never in memory together
     model, model_info, dev = None, {"status": "skipped"}, {}
     if not skip_supervised:
         d0 = panel["date"].min() + pd.Timedelta(days=int(cfg["splits"]["warmup_days"]) + 7)
@@ -88,8 +95,13 @@ def run(config_path=None, skip_supervised: bool = False) -> dict:
         dev = evaluate_detectors(inj_feats, injected_truth(inj_feats), dets, k, split="val", by_band=False)
         episodes.to_csv(paths.reports / "injected_episodes.csv", index=False)
         del inj_feats, p_inj
+        gc.collect()
 
     # ---- score the real (un-injected) panel ----
+    log.info("Building features")
+    feats, _ = build_features(panel, cfg, demand_state)
+    del panel
+    gc.collect()
     score_all(feats, model)
     detectors = available_detectors(feats)
     primary = choose_primary(cfg, dev, detectors)
@@ -125,8 +137,9 @@ def run(config_path=None, skip_supervised: bool = False) -> dict:
     evaluation = {"available": False}
     truth = load_hidden_labels(cfg)
     if truth is not None:
-        res = evaluate_detectors(feats, truth, detectors, k, split="test")
+        res = evaluate_detectors(feats, truth, detectors, k, split="test", include_random=True)
         evaluation = {"available": True, "split": "test", "results": res, "synthetic": synthetic}
+        _per_store_csv(res, feats).to_csv(paths.reports / "per_store_test.csv", index=False)
         daily_precision(feats, truth, detectors, k, "test").to_csv(paths.reports / "daily_precision_test.csv", index=False)
         events_path = label_path(cfg, "synthetic_events_path")
         if synthetic and events_path is not None and events_path.exists():
@@ -167,6 +180,19 @@ def run(config_path=None, skip_supervised: bool = False) -> dict:
     return meta
 
 
+def _per_store_csv(results: dict, feats: pd.DataFrame) -> pd.DataFrame:
+    names = {}
+    if "store_name" in feats.columns:
+        u = feats[["store_id", "store_name"] + (["city"] if "city" in feats.columns else [])].drop_duplicates("store_id")
+        for r in u.itertuples(index=False):
+            names[str(r.store_id)] = f"{r.store_name}, {r.city}" if "city" in u.columns else str(r.store_name)
+    rows = []
+    for det, m in results.items():
+        for sid, v in m.get("by_store", {}).items():
+            rows.append({"detector": det, "store_id": sid, "store": names.get(sid, sid), **v})
+    return pd.DataFrame(rows)
+
+
 def _write_evaluation_md(meta: dict, paths: Paths, k: int) -> None:
     lines = ["# PhantomGuard evaluation report", ""]
     if meta["synthetic"]:
@@ -190,10 +216,29 @@ def _write_evaluation_md(meta: dict, paths: Paths, k: int) -> None:
     if ev.get("available"):
         title = "Synthetic hidden-label test" if meta["synthetic"] else "Hidden-label test"
         lines += [f"## {title} (test split, top-{k} per store-day)", "", comparison_table(ev["results"], k), ""]
+        rnd = ev["results"].get("random")
+        if rnd:
+            lines += [f"`random` is a reference point: its P@{k} is the expected precision of picking eligible "
+                      f"candidates at random ({rnd['precision_at_k_per_prediction_count']:.3f}). Picking at random "
+                      f"from every item with recorded stock would give {rnd['precision_random_in_stock']:.3f}. "
+                      f"Recall, event recall and delay for `random` come from one seeded random ranking.", ""]
+        prim = meta["primary_detector"]
         lines += ["Velocity-band hit rates (primary detector):", ""]
-        for band, v in ev["results"][meta["primary_detector"]].get("by_velocity_band", {}).items():
+        for band, v in ev["results"][prim].get("by_velocity_band", {}).items():
             lines.append(f"- {band}: {v['alerts']} alerts, hit rate {v['hit_rate']:.3f}")
         lines.append("")
+        stores = ev["results"][prim].get("by_store", {})
+        if stores:
+            lines += [f"Per-store results (primary detector, full table in `reports/per_store_test.csv`):", "",
+                      f"| Store | P@{k} | P@{k} ceiling | Recall@{k} | Event recall | Median delay (d) |",
+                      "|---|---:|---:|---:|---:|---:|"]
+            for sid, v in sorted(stores.items(), key=lambda kv: kv[1]["precision_at_k_per_prediction_count"]):
+                lines.append(f"| {sid} | {v['precision_at_k_per_prediction_count']:.3f} | "
+                             f"{v.get('precision_at_k_ceiling', float('nan')):.3f} | {v['recall_at_k']:.3f} | "
+                             f"{v['event_recall']:.3f} | {v['detection_delay_median_days']:.1f} |")
+            lines += ["", f"A low P@{k} with a low ceiling means the store had few phantoms per day, not that the "
+                          f"detector missed them.", ""]
+            lines.append("")
     else:
         lines += ["## Hidden-label test", "", "No hidden evaluation labels configured; run the official evaluator on "
                   "`outputs/submission/predictions_for_evaluator.csv`.", ""]

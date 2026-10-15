@@ -109,9 +109,11 @@ if ev.get("available"):
         section(f"Detection quality · {label}", f"{prim} detector vs simple rule, test period")
         k = meta["top_k"]
         cols = st.columns(4)
+        rnd = res.get("random", {})
         kpi(cols[0], f"Precision@{k}", pct(res[prim]["precision_at_k_per_prediction_count"]),
             f"rule {pct(res['rule']['precision_at_k_per_prediction_count'])} · "
-            f"ceiling {pct(res[prim].get('precision_at_k_ceiling'))}")
+            + (f"random {pct(rnd.get('precision_random_in_stock'))} · " if rnd else "")
+            + f"ceiling {pct(res[prim].get('precision_at_k_ceiling'))}")
         kpi(cols[1], "PR-AUC", f"{res[prim]['pr_auc_candidates']:.3f}",
             f"rule {res['rule']['pr_auc_candidates']:.3f}")
         kpi(cols[2], "Median detection delay", f"{res[prim]['detection_delay_median_days']:.0f} days",

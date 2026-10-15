@@ -74,6 +74,7 @@ training:
   min_base_rate: 0.2
   negative_sample_series: 3000
   reliable_negative_max_surprise: 2.0
+  class_weight: auto        # none | balanced | a number | auto (chosen on injected validation episodes)
   seed: 42
 
 evaluation:

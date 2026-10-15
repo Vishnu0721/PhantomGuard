@@ -11,7 +11,10 @@ import streamlit as st
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-st.set_page_config(page_title="PhantomGuard", page_icon=":material/inventory_2:", layout="wide")
+from components.ui import LOGO_PNG, LOGO_SVG, inject_css  # noqa: E402
+
+st.set_page_config(page_title="PhantomGuard", layout="wide", initial_sidebar_state="expanded",
+                   page_icon=str(LOGO_PNG) if LOGO_PNG.exists() else ":material/inventory_2:")
 
 from components.data import load_alerts, load_meta, pipeline_ready  # noqa: E402
 
@@ -21,11 +24,13 @@ pages = [
     st.Page("views/sku_investigation.py", title="SKU Investigation", icon=":material/query_stats:"),
     st.Page("views/physical_inspection.py", title="Physical Inspection", icon=":material/fact_check:"),
     st.Page("views/model_evaluation.py", title="Model Evaluation", icon=":material/insights:"),
+    st.Page("views/savings_calculator.py", title="Savings Calculator", icon=":material/calculate:"),
 ]
 nav = st.navigation(pages, position="hidden")
 
 with st.sidebar:
-    st.markdown('<div class="pg-brand"><div class="pg-logo">PG</div><div><div class="n">PhantomGuard</div>'
+    inject_css()
+    st.markdown(f'<div class="pg-brand"><div class="pg-logo">{LOGO_SVG or "PG"}</div><div><div class="n">PhantomGuard</div>'
                 '<div class="s">Shelf availability intelligence</div></div></div>', unsafe_allow_html=True)
     for p in pages:
         st.page_link(p)
