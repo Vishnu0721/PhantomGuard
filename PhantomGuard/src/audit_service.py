@@ -5,6 +5,7 @@ model automatically.
 """
 from __future__ import annotations
 
+import math
 import sqlite3
 from contextlib import closing
 from datetime import datetime
@@ -22,6 +23,35 @@ OUTCOMES = [
 ]
 CONFIRMED = {"Confirmed phantom - shelf empty", "Damaged or expired stock found"}
 NOT_PHANTOM = {"Item found on shelf (false alert)"}
+
+
+def _count(value) -> float | None:
+    if value is None or value is pd.NA:
+        return None
+    try:
+        if pd.isna(value):
+            return None
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    if math.isnan(number):
+        return None
+    return number
+
+
+def confirmed_gap_rupees(on_hand, unit_price, units_found=None, corrected_on_hand=None) -> float | None:
+    """Rupee gap for one counted item. None when no count was entered.
+
+    Uses the corrected stock count (all units in the store) when it was entered, otherwise the
+    shelf count. Never treats a missing count as zero.
+    """
+    counted = _count(corrected_on_hand)
+    if counted is None:
+        counted = _count(units_found)
+    stock, price = _count(on_hand), _count(unit_price)
+    if counted is None or stock is None or price is None:
+        return None
+    return max(stock - counted, 0.0) * price
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS audits (

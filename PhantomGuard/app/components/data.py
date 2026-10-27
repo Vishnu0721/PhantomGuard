@@ -63,6 +63,25 @@ def load_alerts() -> pd.DataFrame:
     return _load_alerts(str(p), _mtime(p))
 
 
+@st.cache_data(show_spinner=False)
+def _load_supply(path: str, mtime: float) -> pd.DataFrame:
+    df = pd.read_parquet(path)
+    if "date" in df.columns:
+        df["date"] = pd.to_datetime(df["date"])
+    for c in ("sku_id", "product_name", "category"):
+        if c in df.columns:
+            df[c] = df[c].astype(str).replace({"nan": ""})
+    return df
+
+
+def load_supply() -> pd.DataFrame:
+    """Chain-wide items kept off the shelf-check list. Empty until a pipeline writes the file."""
+    p = get_paths().processed / "supply_alerts.parquet"
+    if not p.exists():
+        return pd.DataFrame()
+    return _load_supply(str(p), _mtime(p))
+
+
 def pipeline_ready() -> bool:
     paths = get_paths()
     return paths.metadata.exists() and (paths.processed / "alerts.parquet").exists() and paths.scored_panel.exists()

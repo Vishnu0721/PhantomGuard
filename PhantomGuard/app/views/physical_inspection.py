@@ -6,10 +6,10 @@ import html
 import pandas as pd
 import streamlit as st
 
-from components.data import get_audit_store, get_paths, load_alerts, load_meta, pipeline_ready
-from components.ui import (cause_label, footnote, kpi, no_data_message, pct, reasons_html, risk_badge, section,
-                           setup_page, store_labels)
-from src.audit_service import OUTCOMES
+from components.data import get_audit_store, get_config, get_paths, load_alerts, load_meta, pipeline_ready
+from components.ui import (cause_label, footnote, kpi, money, no_data_message, pct, reasons_html, risk_badge,
+                           section, setup_page, store_labels)
+from src.audit_service import OUTCOMES, confirmed_gap_rupees
 from src.config import env
 
 meta = load_meta() if pipeline_ready() else {}
@@ -64,10 +64,11 @@ with left, st.container(key="card_alert"):
     st.markdown(f'{risk_badge(a["risk_score"])}'
                 f'<div class="pg-item-title" style="margin-top:8px">{html.escape(a["product_name"])}</div>'
                 f'<div class="pg-item-meta">{html.escape(meta_line)}</div>'
-                f'<div class="pg-kv"><div><span>System stock</span><b>{int(a["on_hand"])}</b></div>'
-                f'<div><span>Days no sale</span><b>{int(a["zero_streak"])}</b></div>'
-                f'<div><span>Likely cause</span><b style="font-size:.82rem">{html.escape(cause_label(a))}</b></div>'
-                f'</div>', unsafe_allow_html=True)
+                f'<div class="pg-kv" style="grid-template-columns:1fr 1fr"><div><span>System stock</span>'
+                f'<b>{int(a["on_hand"])}</b></div>'
+                f'<div><span>Days no sale</span><b>{int(a["zero_streak"])}</b></div></div>'
+                f'<div class="pg-item-meta">Possible cause: <b>{html.escape(cause_label(a))}</b> (unconfirmed)</div>',
+                unsafe_allow_html=True)
     section("Where to look")
     st.markdown('<div class="pg-item-meta" style="margin-bottom:10px">Shelf location · backroom · promo / end-cap '
                 'displays · damaged or expired stock</div>', unsafe_allow_html=True)
@@ -104,6 +105,30 @@ kpi(s[1], "Inspected", f"{summary['inspected']}", "excludes 'could not inspect'"
 kpi(s[2], "Confirmed phantoms", f"{summary['confirmed']}", "empty shelf or only damaged stock")
 kpi(s[3], "Audit precision", pct(summary["audit_precision"]) if summary["audit_precision"] is not None else "—",
     "confirmed / inspected", accent=True)
+gaps = []
+used_corrected = False
+latest = store_db.latest_per_alert()
+if len(latest) and "unit_price" in today.columns:
+    counted = latest[latest["alert_date"] == day.strftime("%Y-%m-%d")]
+    counted = counted.merge(today[["store_id", "sku_id", "on_hand", "unit_price"]], on=["store_id", "sku_id"],
+                            how="inner")
+    for row in counted.itertuples(index=False):
+        gap = confirmed_gap_rupees(row.on_hand, row.unit_price, row.units_found, row.corrected_on_hand)
+        if gap is None:
+            continue
+        gaps.append(gap)
+        used_corrected = used_corrected or pd.notna(row.corrected_on_hand)
+cur = get_config()["revenue"]["currency"]
+if gaps:
+    basis = "the corrected stock count when it was entered, otherwise the shelf count" if used_corrected \
+        else "the shelf count"
+    st.caption(f"Confirmed gap from counts saved for this date: {money(sum(gaps), cur)} across {len(gaps)} items, "
+               f"using {basis}. Each gap is (system stock − counted units) × price for that item. "
+               f"It is not added to the annual savings estimate.")
+else:
+    st.caption("No shelf count has been saved for this date, so there is no confirmed gap. "
+               "A count is (system stock − counted units) × price for that item only, and it is not added "
+               "to the annual savings estimate.")
 
 log = store_db.all()
 if len(log):

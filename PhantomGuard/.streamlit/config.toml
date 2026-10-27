@@ -10,8 +10,21 @@ linkColor = "#2563EB"
 borderColor = "#E2E8F0"
 showWidgetBorder = true
 baseRadius = "12px"
-font = "sans serif"
+font = "Inter, sans-serif"
+headingFont = "Plus Jakarta Sans, Inter, sans-serif"
 headingFontWeights = [800, 700, 700, 600, 600, 600]
+
+[[theme.fontFaces]]
+family = "Inter"
+url = "app/static/inter-latin.woff2"
+weight = "100 900"
+style = "normal"
+
+[[theme.fontFaces]]
+family = "Plus Jakarta Sans"
+url = "app/static/plus-jakarta-sans-latin.woff2"
+weight = "200 800"
+style = "normal"
 
 [theme.sidebar]
 backgroundColor = "#FFFFFF"
@@ -22,6 +35,7 @@ borderColor = "#E2E8F0"
 
 [server]
 headless = true
+enableStaticServing = true
 
 [browser]
 gatherUsageStats = false

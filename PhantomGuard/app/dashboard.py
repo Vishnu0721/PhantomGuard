@@ -51,6 +51,6 @@ with st.sidebar:
                     f'top {meta.get("top_k", 20)} per store<br>'
                     f'Model {meta.get("model_version", "?")}</div>', unsafe_allow_html=True)
     st.divider()
-    st.caption("Dark mode: **⋮** menu → Settings → Dark.")
+    st.caption("Theme: **⋮** menu → Settings.")
 
 nav.run()

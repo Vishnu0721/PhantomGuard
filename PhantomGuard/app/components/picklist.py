@@ -73,9 +73,9 @@ def picklist_html(q: pd.DataFrame, day: pd.Timestamp, names: dict[str, str], bar
             f"<div class='meta'>{syn}{day:%A, %d %B %Y} · {len(g)} checks<br>"
             f"Inspector: ____________________ &nbsp; Time: ________</div></div>"
             f"<table><thead><tr><th></th><th>#</th><th>Product</th><th>System stock</th><th>Days no sale</th>"
-            f"<th>Risk</th><th>Where to look</th><th>Result</th></tr></thead><tbody>{''.join(rows)}</tbody></table>"
-            f"<div class='foot'><span>Record each result in PhantomGuard → Physical Inspection. Risk is a ranking "
-            f"score (0-100), not a probability; system stock does not prove the item is on the shelf.</span>"
+            f"<th>Rank score</th><th>Where to look</th><th>Result</th></tr></thead><tbody>{''.join(rows)}</tbody></table>"
+            f"<div class='foot'><span>Record each result in PhantomGuard → Physical Inspection. Rank score is a "
+            f"0-100 ordering, not a probability; system stock does not prove the item is on the shelf.</span>"
             f"<span>Page {len(pages) + 1}</span></div></div>")
     return (f"<!doctype html><html><head><meta charset='utf-8'><title>PhantomGuard pick list {day:%Y-%m-%d}</title>"
             f"<style>{CSS}</style></head><body>{''.join(pages)}</body></html>")

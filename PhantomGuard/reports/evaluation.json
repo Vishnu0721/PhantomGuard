@@ -4,92 +4,92 @@
   "results": {
     "rule": {
       "store_days_with_alerts": 453,
-      "alerts": 8686,
-      "hits": 1399,
-      "precision_at_k_per_prediction_count": 0.16013271168992574,
-      "precision_at_k_fixed_k": 0.1544150110375276,
+      "alerts": 8597,
+      "hits": 1396,
+      "precision_at_k_per_prediction_count": 0.16154656370298223,
+      "precision_at_k_fixed_k": 0.15408388520971306,
       "positive_rows": 1547,
-      "recall_at_k": 0.9043309631544926,
+      "recall_at_k": 0.9023917259211377,
       "episodes": 138,
       "event_recall": 0.5797101449275363,
       "event_recall_episodes_ge_3_days": 1.0,
       "detection_delay_median_days": 1.0,
-      "detection_delay_mean_days": 0.7,
+      "detection_delay_mean_days": 0.675,
       "episode_length_mean_days": 11.210144927536232,
       "detected_episode_length_mean_days": 18.35,
-      "detection_day_mean": 1.7,
-      "phantom_days_after_first_flag": 1332,
-      "pr_auc_candidates": 0.7529628776540178,
-      "candidate_positive_rate": 0.13150156221282852,
-      "positives_reachable_as_candidates": 0.925016160310278,
-      "precision_at_k_ceiling": 0.1636647205199478,
-      "event_recall_reachable": 0.7766990291262136,
+      "detection_day_mean": 1.675,
+      "phantom_days_after_first_flag": 1334,
+      "pr_auc_candidates": 0.7796530294857935,
+      "candidate_positive_rate": 0.13431991705156,
+      "positives_reachable_as_candidates": 0.9211376858435681,
+      "precision_at_k_ceiling": 0.16474744670518973,
+      "event_recall_reachable": 0.7843137254901961,
       "by_velocity_band": {
         "fast": {
-          "alerts": 2313,
-          "hit_rate": 0.42844790315607434
+          "alerts": 2340,
+          "hit_rate": 0.42435897435897435
         },
         "medium": {
-          "alerts": 5492,
-          "hit_rate": 0.07428987618353969
+          "alerts": 5477,
+          "hit_rate": 0.07358042724119043
         },
         "slow": {
-          "alerts": 881,
+          "alerts": 780,
           "hit_rate": 0.0
         }
       },
       "by_store": {
         "BLR103": {
-          "alerts": 1779,
-          "hits": 525,
+          "alerts": 1773,
+          "hits": 521,
           "positive_rows": 586,
-          "precision_at_k_per_prediction_count": 0.2948250869548599,
-          "precision_at_k_ceiling": 0.30204730917708217,
-          "recall_at_k": 0.8959044368600683,
+          "precision_at_k_per_prediction_count": 0.2934489068531896,
+          "precision_at_k_ceiling": 0.3001155735198563,
+          "recall_at_k": 0.8890784982935154,
           "episodes": 49,
           "event_recall": 0.5510204081632653,
           "detection_delay_median_days": 1.0
         },
         "CHN104": {
-          "alerts": 1607,
+          "alerts": 1592,
           "hits": 258,
           "positive_rows": 275,
-          "precision_at_k_per_prediction_count": 0.15575984312545738,
-          "precision_at_k_ceiling": 0.15575984312545738,
+          "precision_at_k_per_prediction_count": 0.15732011220350278,
+          "precision_at_k_ceiling": 0.15732011220350278,
           "recall_at_k": 0.9381818181818182,
           "episodes": 27,
           "event_recall": 0.8518518518518519,
           "detection_delay_median_days": 1.0
         },
         "HYD101": {
-          "alerts": 1693,
+          "alerts": 1628,
           "hits": 235,
           "positive_rows": 255,
-          "precision_at_k_per_prediction_count": 0.13989152641113423,
-          "precision_at_k_ceiling": 0.1404470819666898,
+          "precision_at_k_per_prediction_count": 0.14597678732611652,
+          "precision_at_k_ceiling": 0.14653234288167208,
           "recall_at_k": 0.9215686274509803,
           "episodes": 21,
           "event_recall": 0.6190476190476191,
           "detection_delay_median_days": 1.0
         },
         "HYD102": {
-          "alerts": 1787,
-          "hits": 223,
+          "alerts": 1784,
+          "hits": 222,
           "positive_rows": 238,
-          "precision_at_k_per_prediction_count": 0.12463162052945335,
-          "precision_at_k_ceiling": 0.12682942272725553,
-          "recall_at_k": 0.9369747899159664,
+          "precision_at_k_per_prediction_count": 0.12435330407466631,
+          "precision_at_k_ceiling": 0.1265511062724685,
+          "recall_at_k": 0.9327731092436975,
           "episodes": 17,
           "event_recall": 0.6470588235294118,
           "detection_delay_median_days": 0.0
         },
         "VJA105": {
           "alerts": 1820,
-          "hits": 158,
+          "hits": 160,
           "positive_rows": 193,
-          "precision_at_k_per_prediction_count": 0.08681318681318682,
+          "precision_at_k_per_prediction_count": 0.08791208791208793,
           "precision_at_k_ceiling": 0.09450549450549452,
-          "recall_at_k": 0.8186528497409327,
+          "recall_at_k": 0.8290155440414507,
           "episodes": 24,
           "event_recall": 0.25,
           "detection_delay_median_days": 1.0
@@ -98,12 +98,12 @@
     },
     "statistical": {
       "store_days_with_alerts": 453,
-      "alerts": 8686,
-      "hits": 1425,
-      "precision_at_k_per_prediction_count": 0.16300246886431868,
-      "precision_at_k_fixed_k": 0.15728476821192056,
+      "alerts": 8597,
+      "hits": 1420,
+      "precision_at_k_per_prediction_count": 0.16419557032549878,
+      "precision_at_k_fixed_k": 0.15673289183222958,
       "positive_rows": 1547,
-      "recall_at_k": 0.9211376858435681,
+      "recall_at_k": 0.9179056237879767,
       "episodes": 138,
       "event_recall": 0.7028985507246377,
       "event_recall_episodes_ge_3_days": 1.0,
@@ -113,66 +113,66 @@
       "detected_episode_length_mean_days": 15.474226804123711,
       "detection_day_mean": 1.6494845360824741,
       "phantom_days_after_first_flag": 1341,
-      "pr_auc_candidates": 0.9276033747991075,
-      "candidate_positive_rate": 0.13150156221282852,
-      "positives_reachable_as_candidates": 0.925016160310278,
-      "precision_at_k_ceiling": 0.1636647205199478,
-      "event_recall_reachable": 0.941747572815534,
+      "pr_auc_candidates": 0.9285655842732017,
+      "candidate_positive_rate": 0.13431991705156,
+      "positives_reachable_as_candidates": 0.9211376858435681,
+      "precision_at_k_ceiling": 0.16474744670518973,
+      "event_recall_reachable": 0.9509803921568627,
       "by_velocity_band": {
         "fast": {
-          "alerts": 2760,
-          "hit_rate": 0.36594202898550726
+          "alerts": 2754,
+          "hit_rate": 0.36673928830791575
         },
         "medium": {
-          "alerts": 5465,
-          "hit_rate": 0.07593778591033852
+          "alerts": 5450,
+          "hit_rate": 0.07522935779816514
         },
         "slow": {
-          "alerts": 461,
+          "alerts": 393,
           "hit_rate": 0.0
         }
       },
       "by_store": {
         "BLR103": {
-          "alerts": 1779,
-          "hits": 535,
+          "alerts": 1773,
+          "hits": 531,
           "positive_rows": 586,
-          "precision_at_k_per_prediction_count": 0.30038064251041546,
-          "precision_at_k_ceiling": 0.30204730917708217,
-          "recall_at_k": 0.9129692832764505,
+          "precision_at_k_per_prediction_count": 0.2990044624087452,
+          "precision_at_k_ceiling": 0.3001155735198563,
+          "recall_at_k": 0.9061433447098977,
           "episodes": 49,
           "event_recall": 0.673469387755102,
           "detection_delay_median_days": 1.0
         },
         "CHN104": {
-          "alerts": 1607,
+          "alerts": 1592,
           "hits": 258,
           "positive_rows": 275,
-          "precision_at_k_per_prediction_count": 0.15575984312545738,
-          "precision_at_k_ceiling": 0.15575984312545738,
+          "precision_at_k_per_prediction_count": 0.15732011220350278,
+          "precision_at_k_ceiling": 0.15732011220350278,
           "recall_at_k": 0.9381818181818182,
           "episodes": 27,
           "event_recall": 0.8518518518518519,
           "detection_delay_median_days": 1.0
         },
         "HYD101": {
-          "alerts": 1693,
+          "alerts": 1628,
           "hits": 236,
           "positive_rows": 255,
-          "precision_at_k_per_prediction_count": 0.1404470819666898,
-          "precision_at_k_ceiling": 0.1404470819666898,
+          "precision_at_k_per_prediction_count": 0.14653234288167208,
+          "precision_at_k_ceiling": 0.14653234288167208,
           "recall_at_k": 0.9254901960784314,
           "episodes": 21,
           "event_recall": 0.6190476190476191,
           "detection_delay_median_days": 1.0
         },
         "HYD102": {
-          "alerts": 1787,
-          "hits": 224,
+          "alerts": 1784,
+          "hits": 223,
           "positive_rows": 238,
-          "precision_at_k_per_prediction_count": 0.1251810710789039,
-          "precision_at_k_ceiling": 0.12682942272725553,
-          "recall_at_k": 0.9411764705882353,
+          "precision_at_k_per_prediction_count": 0.12490275462411685,
+          "precision_at_k_ceiling": 0.1265511062724685,
+          "recall_at_k": 0.9369747899159664,
           "episodes": 17,
           "event_recall": 0.7058823529411765,
           "detection_delay_median_days": 0.5
@@ -192,12 +192,12 @@
     },
     "supervised": {
       "store_days_with_alerts": 453,
-      "alerts": 8686,
-      "hits": 1422,
-      "precision_at_k_per_prediction_count": 0.1626713430365041,
-      "precision_at_k_fixed_k": 0.15695364238410595,
+      "alerts": 8597,
+      "hits": 1417,
+      "precision_at_k_per_prediction_count": 0.1638644444976842,
+      "precision_at_k_fixed_k": 0.15640176600441502,
       "positive_rows": 1547,
-      "recall_at_k": 0.9191984486102133,
+      "recall_at_k": 0.9159663865546218,
       "episodes": 138,
       "event_recall": 0.717391304347826,
       "event_recall_episodes_ge_3_days": 1.0,
@@ -207,66 +207,66 @@
       "detected_episode_length_mean_days": 15.202020202020202,
       "detection_day_mean": 1.696969696969697,
       "phantom_days_after_first_flag": 1337,
-      "pr_auc_candidates": 0.8499337224265027,
-      "candidate_positive_rate": 0.13150156221282852,
-      "positives_reachable_as_candidates": 0.925016160310278,
-      "precision_at_k_ceiling": 0.1636647205199478,
-      "event_recall_reachable": 0.9611650485436893,
+      "pr_auc_candidates": 0.8582806047582938,
+      "candidate_positive_rate": 0.13431991705156,
+      "positives_reachable_as_candidates": 0.9211376858435681,
+      "precision_at_k_ceiling": 0.16474744670518973,
+      "event_recall_reachable": 0.9705882352941176,
       "by_velocity_band": {
         "fast": {
-          "alerts": 2683,
-          "hit_rate": 0.37644427879239656
+          "alerts": 2685,
+          "hit_rate": 0.3761638733705773
         },
         "medium": {
-          "alerts": 5774,
-          "hit_rate": 0.07135434707308624
+          "alerts": 5746,
+          "hit_rate": 0.07083188304907762
         },
         "slow": {
-          "alerts": 229,
+          "alerts": 166,
           "hit_rate": 0.0
         }
       },
       "by_store": {
         "BLR103": {
-          "alerts": 1779,
-          "hits": 536,
+          "alerts": 1773,
+          "hits": 532,
           "positive_rows": 586,
-          "precision_at_k_per_prediction_count": 0.30093619806597105,
-          "precision_at_k_ceiling": 0.30204730917708217,
-          "recall_at_k": 0.9146757679180887,
+          "precision_at_k_per_prediction_count": 0.29956001796430076,
+          "precision_at_k_ceiling": 0.3001155735198563,
+          "recall_at_k": 0.9078498293515358,
           "episodes": 49,
           "event_recall": 0.6938775510204082,
           "detection_delay_median_days": 1.0
         },
         "CHN104": {
-          "alerts": 1607,
+          "alerts": 1592,
           "hits": 257,
           "positive_rows": 275,
-          "precision_at_k_per_prediction_count": 0.1552103925760068,
-          "precision_at_k_ceiling": 0.15575984312545738,
+          "precision_at_k_per_prediction_count": 0.15677066165405226,
+          "precision_at_k_ceiling": 0.15732011220350278,
           "recall_at_k": 0.9345454545454546,
           "episodes": 27,
           "event_recall": 0.8518518518518519,
           "detection_delay_median_days": 1.0
         },
         "HYD101": {
-          "alerts": 1693,
+          "alerts": 1628,
           "hits": 236,
           "positive_rows": 255,
-          "precision_at_k_per_prediction_count": 0.1404470819666898,
-          "precision_at_k_ceiling": 0.1404470819666898,
+          "precision_at_k_per_prediction_count": 0.14653234288167208,
+          "precision_at_k_ceiling": 0.14653234288167208,
           "recall_at_k": 0.9254901960784314,
           "episodes": 21,
           "event_recall": 0.6190476190476191,
           "detection_delay_median_days": 1.0
         },
         "HYD102": {
-          "alerts": 1787,
-          "hits": 221,
+          "alerts": 1784,
+          "hits": 220,
           "positive_rows": 238,
-          "precision_at_k_per_prediction_count": 0.12353271943055226,
-          "precision_at_k_ceiling": 0.12682942272725553,
-          "recall_at_k": 0.9285714285714286,
+          "precision_at_k_per_prediction_count": 0.12325440297576522,
+          "precision_at_k_ceiling": 0.1265511062724685,
+          "recall_at_k": 0.9243697478991597,
           "episodes": 17,
           "event_recall": 0.7647058823529411,
           "detection_delay_median_days": 1.0
@@ -286,12 +286,12 @@
     },
     "hybrid": {
       "store_days_with_alerts": 453,
-      "alerts": 8686,
-      "hits": 1425,
-      "precision_at_k_per_prediction_count": 0.16300246886431868,
-      "precision_at_k_fixed_k": 0.15728476821192056,
+      "alerts": 8597,
+      "hits": 1420,
+      "precision_at_k_per_prediction_count": 0.16419557032549878,
+      "precision_at_k_fixed_k": 0.15673289183222958,
       "positive_rows": 1547,
-      "recall_at_k": 0.9211376858435681,
+      "recall_at_k": 0.9179056237879767,
       "episodes": 138,
       "event_recall": 0.7028985507246377,
       "event_recall_episodes_ge_3_days": 1.0,
@@ -301,66 +301,66 @@
       "detected_episode_length_mean_days": 15.474226804123711,
       "detection_day_mean": 1.6494845360824741,
       "phantom_days_after_first_flag": 1341,
-      "pr_auc_candidates": 0.928083441467102,
-      "candidate_positive_rate": 0.13150156221282852,
-      "positives_reachable_as_candidates": 0.925016160310278,
-      "precision_at_k_ceiling": 0.1636647205199478,
-      "event_recall_reachable": 0.941747572815534,
+      "pr_auc_candidates": 0.9294776695351434,
+      "candidate_positive_rate": 0.13431991705156,
+      "positives_reachable_as_candidates": 0.9211376858435681,
+      "precision_at_k_ceiling": 0.16474744670518973,
+      "event_recall_reachable": 0.9509803921568627,
       "by_velocity_band": {
         "fast": {
-          "alerts": 2761,
-          "hit_rate": 0.3658094893154654
+          "alerts": 2755,
+          "hit_rate": 0.3666061705989111
         },
         "medium": {
-          "alerts": 5531,
-          "hit_rate": 0.07503163984812873
+          "alerts": 5507,
+          "hit_rate": 0.07445069911022335
         },
         "slow": {
-          "alerts": 394,
+          "alerts": 335,
           "hit_rate": 0.0
         }
       },
       "by_store": {
         "BLR103": {
-          "alerts": 1779,
-          "hits": 535,
+          "alerts": 1773,
+          "hits": 531,
           "positive_rows": 586,
-          "precision_at_k_per_prediction_count": 0.30038064251041546,
-          "precision_at_k_ceiling": 0.30204730917708217,
-          "recall_at_k": 0.9129692832764505,
+          "precision_at_k_per_prediction_count": 0.2990044624087452,
+          "precision_at_k_ceiling": 0.3001155735198563,
+          "recall_at_k": 0.9061433447098977,
           "episodes": 49,
           "event_recall": 0.673469387755102,
           "detection_delay_median_days": 1.0
         },
         "CHN104": {
-          "alerts": 1607,
+          "alerts": 1592,
           "hits": 258,
           "positive_rows": 275,
-          "precision_at_k_per_prediction_count": 0.15575984312545738,
-          "precision_at_k_ceiling": 0.15575984312545738,
+          "precision_at_k_per_prediction_count": 0.15732011220350278,
+          "precision_at_k_ceiling": 0.15732011220350278,
           "recall_at_k": 0.9381818181818182,
           "episodes": 27,
           "event_recall": 0.8518518518518519,
           "detection_delay_median_days": 1.0
         },
         "HYD101": {
-          "alerts": 1693,
+          "alerts": 1628,
           "hits": 236,
           "positive_rows": 255,
-          "precision_at_k_per_prediction_count": 0.1404470819666898,
-          "precision_at_k_ceiling": 0.1404470819666898,
+          "precision_at_k_per_prediction_count": 0.14653234288167208,
+          "precision_at_k_ceiling": 0.14653234288167208,
           "recall_at_k": 0.9254901960784314,
           "episodes": 21,
           "event_recall": 0.6190476190476191,
           "detection_delay_median_days": 1.0
         },
         "HYD102": {
-          "alerts": 1787,
-          "hits": 224,
+          "alerts": 1784,
+          "hits": 223,
           "positive_rows": 238,
-          "precision_at_k_per_prediction_count": 0.1251810710789039,
-          "precision_at_k_ceiling": 0.12682942272725553,
-          "recall_at_k": 0.9411764705882353,
+          "precision_at_k_per_prediction_count": 0.12490275462411685,
+          "precision_at_k_ceiling": 0.1265511062724685,
+          "recall_at_k": 0.9369747899159664,
           "episodes": 17,
           "event_recall": 0.7058823529411765,
           "detection_delay_median_days": 0.5
@@ -380,94 +380,94 @@
     },
     "random": {
       "store_days_with_alerts": 453,
-      "alerts": 8686,
-      "hits": 1178,
-      "precision_at_k_per_prediction_count": 0.1378247386535955,
-      "precision_at_k_fixed_k": 0.1321070380011974,
+      "alerts": 8597,
+      "hits": 1191,
+      "precision_at_k_per_prediction_count": 0.14068294616874474,
+      "precision_at_k_fixed_k": 0.13322026767547554,
       "positive_rows": 1547,
-      "recall_at_k": 0.7614738202973497,
+      "recall_at_k": 0.7698771816418876,
       "episodes": 138,
-      "event_recall": 0.644927536231884,
-      "event_recall_episodes_ge_3_days": 0.9791666666666666,
+      "event_recall": 0.6521739130434783,
+      "event_recall_episodes_ge_3_days": 1.0,
       "detection_delay_median_days": 1.0,
-      "detection_delay_mean_days": 0.7078651685393258,
+      "detection_delay_mean_days": 0.7111111111111111,
       "episode_length_mean_days": 11.210144927536232,
-      "detected_episode_length_mean_days": 16.651685393258425,
-      "detection_day_mean": 1.7078651685393258,
-      "phantom_days_after_first_flag": 1330,
-      "pr_auc_candidates": 0.13333784482287314,
-      "candidate_positive_rate": 0.13150156221282852,
-      "positives_reachable_as_candidates": 0.925016160310278,
-      "precision_at_k_ceiling": 0.1636647205199478,
-      "event_recall_reachable": 0.8640776699029126,
+      "detected_episode_length_mean_days": 16.511111111111113,
+      "detection_day_mean": 1.711111111111111,
+      "phantom_days_after_first_flag": 1332,
+      "pr_auc_candidates": 0.13516026989073052,
+      "candidate_positive_rate": 0.13431991705156,
+      "positives_reachable_as_candidates": 0.9211376858435681,
+      "precision_at_k_ceiling": 0.16474744670518973,
+      "event_recall_reachable": 0.8823529411764706,
       "precision_random_in_stock": 0.036501143579904166,
       "method": "expected precision of random picks; recall/event recall/delay from one random ranking (seed 0)",
       "by_velocity_band": {
         "fast": {
-          "alerts": 2271,
-          "hit_rate": 0.3712021136063408
+          "alerts": 2305,
+          "hit_rate": 0.37093275488069416
         },
         "medium": {
-          "alerts": 5677,
-          "hit_rate": 0.059010040514356175
+          "alerts": 5642,
+          "hit_rate": 0.05955334987593052
         },
         "slow": {
-          "alerts": 738,
+          "alerts": 650,
           "hit_rate": 0.0
         }
       },
       "by_store": {
         "BLR103": {
-          "alerts": 1779,
+          "alerts": 1773,
           "hits": 418,
           "positive_rows": 586,
-          "precision_at_k_per_prediction_count": 0.23538064251041543,
-          "precision_at_k_ceiling": 0.30204730917708217,
+          "precision_at_k_per_prediction_count": 0.23622668463096738,
+          "precision_at_k_ceiling": 0.3001155735198563,
           "recall_at_k": 0.7133105802047781,
           "episodes": 49,
           "event_recall": 0.5510204081632653,
           "detection_delay_median_days": 1.0
         },
         "CHN104": {
-          "alerts": 1607,
-          "hits": 250,
+          "alerts": 1592,
+          "hits": 251,
           "positive_rows": 275,
-          "precision_at_k_per_prediction_count": 0.15136423872985297,
-          "precision_at_k_ceiling": 0.15575984312545738,
-          "recall_at_k": 0.9090909090909091,
+          "precision_at_k_per_prediction_count": 0.15347395835734895,
+          "precision_at_k_ceiling": 0.15732011220350278,
+          "recall_at_k": 0.9127272727272727,
           "episodes": 27,
           "event_recall": 0.8518518518518519,
           "detection_delay_median_days": 1.0
         },
         "HYD101": {
-          "alerts": 1693,
-          "hits": 215,
+          "alerts": 1628,
+          "hits": 221,
           "positive_rows": 255,
-          "precision_at_k_per_prediction_count": 0.12878041530002313,
-          "precision_at_k_ceiling": 0.1404470819666898,
-          "recall_at_k": 0.8431372549019608,
+          "precision_at_k_per_prediction_count": 0.13819900954833875,
+          "precision_at_k_ceiling": 0.14653234288167208,
+          "recall_at_k": 0.8666666666666667,
           "episodes": 21,
-          "event_recall": 0.5714285714285714,
+          "event_recall": 0.6190476190476191,
           "detection_delay_median_days": 1.0
         },
         "HYD102": {
-          "alerts": 1787,
-          "hits": 196,
+          "alerts": 1784,
+          "hits": 198,
           "positive_rows": 238,
-          "precision_at_k_per_prediction_count": 0.10979645569428852,
-          "precision_at_k_ceiling": 0.12682942272725553,
-          "recall_at_k": 0.8235294117647058,
+          "precision_at_k_per_prediction_count": 0.11116649088785313,
+          "precision_at_k_ceiling": 0.1265511062724685,
+          "recall_at_k": 0.8319327731092437,
           "episodes": 17,
           "event_recall": 0.8823529411764706,
           "detection_delay_median_days": 1.0
         },
         "VJA105": {
           "alerts": 1820,
-          "hits": 99,
+          "hits": 103,
           "positive_rows": 193,
-          "precision_at_k_per_prediction_count": 0.0543956043956044,
+          "precision_at_k_per_prediction_count": 0.05659340659340661,
           "precision_at_k_ceiling": 0.09450549450549452,
-          "recall_at_k": 0.5129533678756477,
+          "recall_at_k": 0.533678756476684,
           "episodes": 24,
           "event_recall": 0.5,
           "detection_delay_median_days": 1.0
@@ -477,16 +477,10 @@
   },
   "synthetic": true,
   "cause_hint_check_SYNTHETIC": {
-    "alerts_matched_to_true_phantoms": 1425,
+    "alerts_matched_to_true_phantoms": 1420,
     "receiving_error_hint_rate_on_true_receiving_errors": 0.8793388429752066,
-    "receiving_error_hint_rate_on_true_shrinkage": 0.9536019536019537,
+    "receiving_error_hint_rate_on_true_shrinkage": 0.9594594594594594,
     "crosstab": {
-      "chain_wide": {
-        "partial_shrinkage": 1,
-        "receiving_error": 0,
-        "theft_or_damage": 4,
-        "unrecorded_drift": 0
-      },
       "receiving_error": {
         "partial_shrinkage": 258,
         "receiving_error": 532,
@@ -507,5 +501,15 @@
       }
     }
   },
-  "primary_test_hits_estimated_recoverable": 3247215.53
+  "primary_test_hits_estimated_recoverable": 3246503.08,
+  "cross_store_ablation": {
+    "available": true,
+    "detector": "statistical",
+    "with_cross_store_precision_at_k": 0.16419557032549878,
+    "without_cross_store_precision_at_k": 0.16300246886431868,
+    "with_cross_store_alerts": 8597,
+    "without_cross_store_alerts": 8686,
+    "finding": "Cross-store evidence did not change Precision@K on this test.",
+    "note": "Statistical detector only, same test rows. With: peer damping, and chain-wide or store-silent rows removed from each store's list. Without: peer factor forced to 1 and those rows left on the list. The supervised model is not retrained."
+  }
 }

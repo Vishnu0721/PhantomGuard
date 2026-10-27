@@ -5,7 +5,8 @@ import html
 import pandas as pd
 import streamlit as st
 
-from components.data import get_audit_store, get_config, load_alerts, load_meta, pipeline_ready, product_master
+from components.data import (get_audit_store, get_config, load_alerts, load_meta, load_supply, pipeline_ready,
+                            product_master)
 from components.picklist import picklist_html
 from components.ui import (cause_label, footnote, kpi, money, no_data_message, reasons_html, risk_badge, section,
                            setup_page, store_labels)
@@ -18,7 +19,8 @@ if not pipeline_ready():
 meta, alerts, cfg = load_meta(), load_alerts(), get_config()
 cur = cfg["revenue"]["currency"]
 day = pd.Timestamp(st.session_state.get("pg_date", alerts["date"].max()))
-setup_page("Daily Priority Queue", f"Up to {meta['top_k']} shelf checks per store, highest risk first.", meta, day)
+setup_page("Daily Priority Queue", f"Up to {meta['top_k']} shelf checks per store, highest rank score first.",
+           meta, day)
 today = alerts[alerts["date"] == day].copy()
 if today.empty:
     st.info("No alerts for this date. Pick another business date in the sidebar.")
@@ -29,14 +31,14 @@ today["store_label"] = today["store_id"].map(names)
 today["cause"] = today.apply(cause_label, axis=1)
 
 with st.container(key="filters"):
-    f1, f2, f3, f4 = st.columns([1.5, 1.6, 1, 1.5])
+    f1, f2, f3, f4 = st.columns([1.5, 1.6, 1.15, 1.5], vertical_alignment="bottom")
     store_opts = ["All stores"] + sorted(today["store_id"].unique(), key=lambda s: names.get(s, s))
     if st.session_state.get("pq_store") not in store_opts:
         st.session_state.pop("pq_store", None)
     store = f1.selectbox("Store", store_opts, key="pq_store",
                          format_func=lambda s: s if s == "All stores" else names.get(s, s))
     cat_sel = f2.multiselect("Category", sorted(today["category"].unique()), placeholder="All categories")
-    min_risk = f3.slider("Minimum risk", 0, 100, 0, 5)
+    min_risk = f3.slider("Minimum rank score", 0, 100, 0, 5)
     search = f4.text_input("Search", placeholder="Product, brand or SKU code")
 
 q = today
@@ -63,7 +65,7 @@ st.write("")
 c = st.columns(4)
 kpi(c[0], "Checks listed", f"{len(q):,}", "store" if store != "All stores" else f"{q['store_id'].nunique()} stores")
 kpi(c[1], "Revenue at risk", money(q["recoverable_next_h"].sum(), cur), "next 7 days, estimate")
-kpi(c[2], "High risk", f"{int((q['risk_score'] >= 70).sum())}", "risk score 70+")
+kpi(c[2], "Rank score 70+", f"{int((q['risk_score'] >= 70).sum())}", "top of the ordering")
 kpi(c[3], "Checked", f"{int((q['status'] != 'To check').sum())} / {len(q)}", "inspections recorded")
 st.write("")
 
@@ -71,24 +73,24 @@ table_col, detail_col = st.columns([3, 1], gap="medium")
 with table_col, st.container(key="card_queue"):
     section("Shelf-check list", "select a row for details")
     q["store_short"] = q["store_label"].str.split(",").str[0]
-    cols = {"rank": "#", "product_name": "Product", "store_short": "Store", "risk_score": "Risk",
+    cols = {"rank": "#", "product_name": "Product", "store_short": "Store", "risk_score": "Rank score",
             "zero_streak": "No sale (d)", "on_hand": "Stock", "recoverable_next_h": "At risk",
-            "cause": "Likely cause", "status": "Status"}
+            "cause": "Possible cause", "status": "Status"}
     if store != "All stores":
         cols.pop("store_short")
     view = q[list(cols)].rename(columns=cols)
     event = st.dataframe(
         view, hide_index=True, width="stretch", height=560, on_select="rerun", selection_mode="single-row",
         column_config={
-            "#": st.column_config.NumberColumn(width=36),
-            "Product": st.column_config.TextColumn(width=230),
-            "Store": st.column_config.TextColumn(width=110),
-            "Risk": st.column_config.ProgressColumn(min_value=0, max_value=100, format="%.0f", width=90),
-            "No sale (d)": st.column_config.NumberColumn(width=80),
-            "Stock": st.column_config.NumberColumn(format="%d", width=60),
-            "At risk": st.column_config.NumberColumn(format="\u20b9%.0f", width=80),
-            "Likely cause": st.column_config.TextColumn(width=165),
-            "Status": st.column_config.TextColumn(width=80),
+            "#": st.column_config.NumberColumn(width=32),
+            "Product": st.column_config.TextColumn(width=168),
+            "Store": st.column_config.TextColumn(width=96),
+            "Rank score": st.column_config.ProgressColumn(min_value=0, max_value=100, format="%.0f", width=84),
+            "No sale (d)": st.column_config.NumberColumn(width=64),
+            "Stock": st.column_config.NumberColumn(format="%d", width=52),
+            "At risk": st.column_config.NumberColumn(format="\u20b9%.0f", width=70),
+            "Possible cause": st.column_config.TextColumn(width=128),
+            "Status": st.column_config.TextColumn(width=78),
         })
 
 sel = event.selection.rows if event and event.selection else []
@@ -113,7 +115,7 @@ with detail_col, st.container(key="card_detail"):
             unsafe_allow_html=True)
         section("Why it was flagged")
         st.markdown(reasons_html(a["reasons"], a["caveats"]), unsafe_allow_html=True)
-        st.markdown(f'<div class="pg-item-meta" style="margin-top:8px">Likely cause: <b>{html.escape(a["cause"])}'
+        st.markdown(f'<div class="pg-item-meta" style="margin-top:8px">Possible cause: <b>{html.escape(a["cause"])}'
                     f'</b> (unconfirmed)</div>', unsafe_allow_html=True)
         st.write("")
         b1, b2 = st.columns(2)
@@ -139,5 +141,23 @@ d2.download_button("Pick list (CSV)", q[export_cols].to_csv(index=False).encode(
                    file_name=f"phantomguard_picklist_{day:%Y%m%d}.csv", mime="text/csv", icon=":material/download:",
                    width="stretch")
 
-footnote(meta, "Order: risk, then estimated value missed, then SKU code. Risk is a 0-100 ranking score, not a "
-               "calibrated probability. Values are estimates.")
+supply = load_supply()
+if len(supply) and "date" in supply.columns:
+    day_supply = supply[supply["date"] == day].sort_values("score", ascending=False)
+    if len(day_supply):
+        st.write("")
+        with st.container(key="card_supply"):
+            section("Not a shelf check", "quiet in other stores — one supply item, not a check in every store")
+            show = day_supply.rename(columns={"product_name": "Product", "category": "Category",
+                                              "n_stores": "Stores", "peer_ratio_7": "Peer sales ratio",
+                                              "score": "Rank score"})
+            st.dataframe(show[["Product", "Category", "Stores", "Peer sales ratio", "Rank score"]],
+                         hide_index=True, width="stretch",
+                         column_config={
+                             "Stores": st.column_config.NumberColumn(format="%d"),
+                             "Peer sales ratio": st.column_config.NumberColumn(format="%.2f"),
+                             "Rank score": st.column_config.NumberColumn(format="%.0f"),
+                         })
+
+footnote(meta, "Order: rank score, then estimated value missed, then SKU code. The rank score is a 0-100 "
+               "ordering, not a calibrated probability. Values are estimates.")

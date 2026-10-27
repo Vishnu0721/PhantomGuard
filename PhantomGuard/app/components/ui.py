@@ -37,11 +37,19 @@ PALETTES = {
 
 CSS = """
 <style>
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap');
+@font-face {font-family:"Inter"; font-style:normal; font-weight:100 900; font-display:swap;
+  src:url("/app/static/inter-latin.woff2") format("woff2");}
+@font-face {font-family:"Plus Jakarta Sans"; font-style:normal; font-weight:200 800; font-display:swap;
+  src:url("/app/static/plus-jakarta-sans-latin.woff2") format("woff2");}
 html, body, [data-testid="stAppViewContainer"], [data-testid="stSidebar"], .stMarkdown, p, label, input, textarea,
-button, [data-testid="stMetricValue"] {font-family: "Inter", ui-sans-serif, system-ui, sans-serif;}
-h1, h2, h3, h4 {font-family: "Plus Jakarta Sans", "Inter", sans-serif !important; letter-spacing: -0.01em;}
-.block-container {padding-top: 2.2rem; padding-bottom: 2rem; max-width: 1640px;}
+button, [data-testid="stMetricValue"], [data-testid="stCaptionContainer"], [data-testid="stWidgetLabel"] {
+  font-family:"Inter", "Segoe UI", sans-serif; font-variant-numeric:tabular-nums;}
+[data-testid="stIconMaterial"], [data-testid="stIconMaterial"] * {font-family:"Material Symbols Rounded" !important;
+  font-variant-numeric:normal;}
+h1, h2, h3, h4, .pg-title, .pg-sec .t, .pg-card .value, .pg-brand .n {
+  font-family:"Plus Jakarta Sans", "Inter", sans-serif !important; letter-spacing:-0.02em;}
+.block-container {padding-top:1.15rem; padding-bottom:1.4rem; max-width:1640px;}
+[data-testid="stHorizontalBlock"] {align-items:stretch;}
 [data-testid="stSidebar"] {border-right: 1px solid {border};}
 [data-testid="stHeader"] {background: transparent;}
 div[class*="st-key-card"] {background:{surface}; border:1px solid {border}; border-radius:12px;
@@ -59,11 +67,10 @@ div[class*="st-key-filters"] {background:{surface}; border:1px solid {border}; b
 
 /* page header */
 .pg-head {display:flex; justify-content:space-between; align-items:flex-end; gap:16px; flex-wrap:wrap;
-          padding-bottom: 14px; margin-bottom: 18px; border-bottom: 1px solid {border};}
-.pg-eyebrow {color:{brand}; font-size:.72rem; font-weight:700; letter-spacing:.08em; text-transform:uppercase;}
-.pg-title {font-family:"Plus Jakarta Sans","Inter",sans-serif; color:{text}; font-size:1.65rem; font-weight:800;
-           line-height:1.2; margin:2px 0 2px 0;}
-.pg-sub {color:{text_muted}; font-size:.9rem;}
+          padding-bottom:10px; margin-bottom:12px; border-bottom:1px solid {border};}
+.pg-eyebrow {color:{brand}; font-size:.68rem; font-weight:700; letter-spacing:.12em; text-transform:uppercase;}
+.pg-title {color:{text}; font-size:1.5rem; font-weight:800; line-height:1.15; margin:1px 0 2px 0;}
+.pg-sub {color:{text_muted}; font-size:.875rem; line-height:1.35;}
 .pg-chips {display:flex; gap:8px; flex-wrap:wrap;}
 .pg-chip {display:inline-flex; align-items:center; gap:6px; padding:4px 12px; border-radius:9999px;
           font-size:.78rem; font-weight:600; border:1px solid {border}; background:{surface}; color:{text_muted};}
@@ -71,18 +78,34 @@ div[class*="st-key-filters"] {background:{surface}; border:1px solid {border}; b
 .pg-chip.warn {background:{warn_soft}; border-color:{warn}40; color:{warn};}
 
 /* section titles inside cards */
-.pg-sec {display:flex; justify-content:space-between; align-items:baseline; margin: 2px 0 6px 0;}
-.pg-sec .t {color:{text}; font-weight:700; font-size:.98rem; font-family:"Plus Jakarta Sans","Inter",sans-serif;}
-.pg-sec .c {color:{subtle}; font-size:.78rem;}
+.pg-sec {display:flex; flex-direction:column; align-items:flex-start; gap:1px; min-height:38px; margin:0 0 8px 0;}
+.pg-sec .t {color:{text}; font-weight:700; font-size:.95rem; line-height:1.25;}
+.pg-sec .c {color:{subtle}; font-size:.75rem; line-height:1.3;}
 
 /* KPI cards */
 .pg-card {background:{surface}; border:1px solid {border}; border-radius:12px; box-shadow:{shadow};
-          padding:14px 16px; height:100%;}
-.pg-card .label {color:{text_muted}; font-size:.76rem; font-weight:600; text-transform:uppercase; letter-spacing:.04em;}
-.pg-card .value {color:{text}; font-family:"Plus Jakarta Sans","Inter",sans-serif; font-size:1.6rem;
-                 font-weight:800; margin-top:4px; line-height:1.15;}
-.pg-card .sub {color:{subtle}; font-size:.78rem; margin-top:4px;}
+          padding:12px 14px 12px 14px; height:100%; min-height:104px; box-sizing:border-box;
+          display:flex; flex-direction:column;}
+.pg-card .label {color:{text_muted}; font-size:.7rem; font-weight:600; text-transform:uppercase;
+                 letter-spacing:.06em; line-height:1.25; min-height:2.5em;}
+.pg-card .value {color:{text}; font-size:1.55rem; font-weight:800; line-height:1.1; font-variant-numeric:tabular-nums;}
+.pg-card .sub {color:{subtle}; font-size:.75rem; line-height:1.3; margin-top:auto; padding-top:6px; min-height:2.6em;}
 .pg-card.accent {border-top:3px solid {brand};}
+.pg-kpis {display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); background:{surface};
+          border:1px solid {border}; border-radius:12px; box-shadow:{shadow}; margin:0 0 14px 0; overflow:hidden;}
+.pg-kpi {padding:14px 16px 12px; min-width:0; border-left:1px solid {border};}
+.pg-kpi:first-child {border-left:none;}
+.pg-kpi.accent {box-shadow:inset 3px 0 0 {brand};}
+.pg-kpi .label {color:{text_muted}; font-size:.7rem; font-weight:600; text-transform:uppercase;
+                letter-spacing:.06em; line-height:1.25; min-height:2.4em;}
+.pg-kpi .value {color:{text}; font-family:"Plus Jakarta Sans","Inter",sans-serif; font-size:1.7rem;
+                font-weight:800; line-height:1.05; font-variant-numeric:tabular-nums; margin-top:2px;}
+.pg-kpi .sub {color:{subtle}; font-size:.75rem; line-height:1.3; margin-top:6px; min-height:2.4em;}
+@media (max-width: 980px) {
+  .pg-kpis {grid-template-columns:1fr 1fr;}
+  .pg-kpi:nth-child(odd) {border-left:none;}
+  .pg-kpi:nth-child(n+3) {border-top:1px solid {border};}
+}
 
 /* reasons */
 .pg-why {display:flex; flex-direction:column; gap:3px; align-items:flex-start; padding:8px 0;
@@ -93,11 +116,18 @@ div[class*="st-key-filters"] {background:{surface}; border:1px solid {border}; b
 .pg-tag.warn {background:{warn_soft}; color:{warn}; border-color:{warn}40;}
 .pg-item-title {font-family:"Plus Jakarta Sans","Inter",sans-serif; font-weight:800; font-size:1.05rem; color:{text};}
 .pg-item-meta {color:{text_muted}; font-size:.82rem; margin-top:2px;}
-.pg-kv {display:grid; grid-template-columns: repeat(3, 1fr); gap:8px; margin:12px 0;}
-.pg-kv div {background:{muted}; border-radius:8px; padding:8px 10px;}
-.pg-kv span {display:block; color:{subtle}; font-size:.70rem; font-weight:600; text-transform:uppercase;}
-.pg-kv b {color:{text}; font-size:.98rem;}
+.pg-kv {display:grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap:8px; margin:12px 0;}
+.pg-kv div {background:{muted}; border-radius:8px; padding:8px 10px; min-width:0;}
+.pg-kv span {display:block; color:{subtle}; font-size:.70rem; font-weight:600; text-transform:uppercase;
+             overflow-wrap:anywhere;}
+.pg-kv b {display:block; color:{text}; font-size:.98rem; overflow-wrap:anywhere;}
 .pg-badge {display:inline-block; padding:2px 10px; border-radius:9999px; font-weight:700; font-size:.78rem;}
+.pg-mini {width:100%; border-collapse:collapse; font-size:.84rem; font-variant-numeric:tabular-nums;}
+.pg-mini th {text-align:left; color:{subtle}; font-size:.7rem; font-weight:600; letter-spacing:.04em;
+             text-transform:uppercase; padding:4px 8px 8px 0; border-bottom:1px solid {border};}
+.pg-mini td {padding:8px 8px 8px 0; border-bottom:1px solid {border}; color:{text};}
+.pg-mini th.n, .pg-mini td.n {text-align:right; white-space:nowrap; padding-right:0;}
+.pg-mini tr:last-child td {border-bottom:none;}
 .pg-foot {color:{subtle}; font-size:.75rem; margin-top:22px; padding-top:10px; border-top:1px solid {border};}
 
 [data-testid="stMetric"] {background:{surface}; border:1px solid {border}; border-radius:12px; padding:10px 14px;
@@ -124,10 +154,17 @@ div[class*="st-key-card_inputs"] [data-testid="stNumberInput"] input {text-align
 
 /* motion: cards rise in once when mounted, lift slightly on hover */
 @keyframes pgRise {from {opacity:0; transform:translateY(8px);} to {opacity:1; transform:none;}}
-div[class*="st-key-card"], div[class*="st-key-filters"], .pg-card, .pg-head {animation: pgRise .38s ease-out both;}
-div[class*="st-key-card"], .pg-card {transition: box-shadow .2s ease, border-color .2s ease, transform .2s ease;}
-div[class*="st-key-card"]:hover, .pg-card:hover {border-color:{brand_soft_strong}; box-shadow:0 6px 20px #0b18301a;}
-.pg-card:hover {transform: translateY(-2px);}
+div[class*="st-key-card"], .pg-card, .pg-head {animation: pgRise .4s ease-out both;}
+div[class*="st-key-filters"] {animation: none;}
+div[class*="st-key-filters"] [data-testid="stHorizontalBlock"] {align-items: flex-end;}
+div[class*="st-key-filters"] [data-testid="stSelectbox"] {margin-bottom: 0;}
+[data-testid="column"]:nth-child(2) .pg-card {animation-delay:.05s;}
+[data-testid="column"]:nth-child(3) .pg-card {animation-delay:.1s;}
+[data-testid="column"]:nth-child(4) .pg-card {animation-delay:.15s;}
+div[class*="st-key-card_trend"], div[class*="st-key-card_category"] {animation-delay:.08s;}
+div[class*="st-key-card_stores"], div[class*="st-key-card_causes"] {animation-delay:.14s;}
+div[class*="st-key-card"], .pg-card {transition: box-shadow .2s ease, border-color .2s ease;}
+div[class*="st-key-card"]:hover, .pg-card:hover {border-color:{brand_soft_strong}; box-shadow:0 8px 22px #0b183014;}
 @media (prefers-reduced-motion: reduce) {
   div[class*="st-key-card"], div[class*="st-key-filters"], .pg-card, .pg-head {animation:none; transition:none;}
 }
@@ -143,13 +180,20 @@ div[class*="st-key-card"]:hover, .pg-card:hover {border-color:{brand_soft_strong
   section[data-testid="stSidebar"]:hover, section[data-testid="stSidebar"]:has(input:focus),
   body:has([data-baseweb="calendar"]) section[data-testid="stSidebar"] {
       width:264px !important; min-width:264px !important; max-width:264px !important;}
+  /* An open menu must not move the page, or the menu closes and opens again. */
+  body:has([data-baseweb="popover"]) section[data-testid="stSidebar"],
+  body:has([data-baseweb="popover"]) section[data-testid="stSidebar"]:hover {
+      width:68px !important; min-width:68px !important; max-width:68px !important; transition:none !important;}
+  body:has([data-baseweb="popover"]) section[data-testid="stMain"] {
+      padding-left:68px !important; transition:none !important;}
   section[data-testid="stSidebar"] > div:last-child,
   [data-testid="stSidebarCollapseButton"], [data-testid="stExpandSidebarButton"],
   [data-testid="stSidebarHeader"] {display:none !important;}
   section[data-testid="stSidebar"] [data-testid="stSidebarContent"] {overflow-x:hidden; padding:0 !important;}
   section[data-testid="stSidebar"] [data-testid="stSidebarUserContent"] {padding:18px 14px 40px 7px; width:264px;}
   section[data-testid="stSidebar"] [data-testid="stSidebarUserContent"] > div {padding:0 !important;}
-  section[data-testid="stSidebar"] [data-testid="stPageLink-NavLink"] {white-space:nowrap; padding-left:9px;}
+  section[data-testid="stSidebar"] [data-testid="stPageLink-NavLink"] {white-space:nowrap; min-height:38px;
+      display:flex; align-items:center; border-radius:10px; padding-left:9px;}
   .pg-brand {white-space:nowrap;}
   .pg-rail-hide, .pg-brand > div:last-child,
   section[data-testid="stSidebar"] [data-testid="stPageLink-NavLink"] > span:last-child,
@@ -226,13 +270,23 @@ def _plotly_theme() -> None:
     tpl = go.layout.Template()
     tpl.layout.paper_bgcolor = "rgba(0,0,0,0)"
     tpl.layout.plot_bgcolor = "rgba(0,0,0,0)"
-    tpl.layout.font = dict(family="Inter, sans-serif", size=12)
-    tpl.layout.margin = dict(l=8, r=8, t=16, b=8)
+    tpl.layout.font = dict(family="Inter, Segoe UI, sans-serif", size=12, color="#475569")
+    tpl.layout.margin = dict(l=8, r=12, t=8, b=4)
     tpl.layout.legend = dict(orientation="h", y=1.08, x=0, title_text="")
     tpl.layout.colorway = [COLORS["blue"], COLORS["sky"], COLORS["amber"], COLORS["violet"], COLORS["red"],
                            COLORS["green"], COLORS["slate"]]
     pio.templates["phantomguard"] = tpl
     pio.templates.default = "plotly+phantomguard"
+
+
+def kpi_strip(items: list[tuple[str, str, str]]) -> None:
+    """One joined summary bar. items are (label, value, note). The first cell carries the accent."""
+    cells = []
+    for i, (label, value, sub) in enumerate(items):
+        cells.append(
+            f'<div class="pg-kpi{" accent" if i == 0 else ""}"><div class="label">{html.escape(label)}</div>'
+            f'<div class="value">{html.escape(value)}</div><div class="sub">{html.escape(sub)}</div></div>')
+    st.markdown(f'<div class="pg-kpis">{"".join(cells)}</div>', unsafe_allow_html=True)
 
 
 def kpi(col, label: str, value: str, sub: str = "", accent: bool = False) -> None:
@@ -302,7 +356,8 @@ def risk_color(r: float) -> str:
 
 def risk_badge(r: float) -> str:
     c = risk_color(r)
-    return f'<span class="pg-badge" style="background:{c}1f;color:{c};border:1px solid {c}55">Risk {r:.0f}</span>'
+    return (f'<span class="pg-badge" style="background:{c}1f;color:{c};border:1px solid {c}55">'
+            f'Rank score {r:.0f}</span>')
 
 
 def pct(x, nd: int = 1) -> str:

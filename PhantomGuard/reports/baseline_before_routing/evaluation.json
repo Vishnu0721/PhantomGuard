@@ -1,0 +1,511 @@
+{
+  "available": true,
+  "split": "test",
+  "results": {
+    "rule": {
+      "store_days_with_alerts": 453,
+      "alerts": 8686,
+      "hits": 1399,
+      "precision_at_k_per_prediction_count": 0.16013271168992574,
+      "precision_at_k_fixed_k": 0.1544150110375276,
+      "positive_rows": 1547,
+      "recall_at_k": 0.9043309631544926,
+      "episodes": 138,
+      "event_recall": 0.5797101449275363,
+      "event_recall_episodes_ge_3_days": 1.0,
+      "detection_delay_median_days": 1.0,
+      "detection_delay_mean_days": 0.7,
+      "episode_length_mean_days": 11.210144927536232,
+      "detected_episode_length_mean_days": 18.35,
+      "detection_day_mean": 1.7,
+      "phantom_days_after_first_flag": 1332,
+      "pr_auc_candidates": 0.7529628776540178,
+      "candidate_positive_rate": 0.13150156221282852,
+      "positives_reachable_as_candidates": 0.925016160310278,
+      "precision_at_k_ceiling": 0.1636647205199478,
+      "event_recall_reachable": 0.7766990291262136,
+      "by_velocity_band": {
+        "fast": {
+          "alerts": 2313,
+          "hit_rate": 0.42844790315607434
+        },
+        "medium": {
+          "alerts": 5492,
+          "hit_rate": 0.07428987618353969
+        },
+        "slow": {
+          "alerts": 881,
+          "hit_rate": 0.0
+        }
+      },
+      "by_store": {
+        "BLR103": {
+          "alerts": 1779,
+          "hits": 525,
+          "positive_rows": 586,
+          "precision_at_k_per_prediction_count": 0.2948250869548599,
+          "precision_at_k_ceiling": 0.30204730917708217,
+          "recall_at_k": 0.8959044368600683,
+          "episodes": 49,
+          "event_recall": 0.5510204081632653,
+          "detection_delay_median_days": 1.0
+        },
+        "CHN104": {
+          "alerts": 1607,
+          "hits": 258,
+          "positive_rows": 275,
+          "precision_at_k_per_prediction_count": 0.15575984312545738,
+          "precision_at_k_ceiling": 0.15575984312545738,
+          "recall_at_k": 0.9381818181818182,
+          "episodes": 27,
+          "event_recall": 0.8518518518518519,
+          "detection_delay_median_days": 1.0
+        },
+        "HYD101": {
+          "alerts": 1693,
+          "hits": 235,
+          "positive_rows": 255,
+          "precision_at_k_per_prediction_count": 0.13989152641113423,
+          "precision_at_k_ceiling": 0.1404470819666898,
+          "recall_at_k": 0.9215686274509803,
+          "episodes": 21,
+          "event_recall": 0.6190476190476191,
+          "detection_delay_median_days": 1.0
+        },
+        "HYD102": {
+          "alerts": 1787,
+          "hits": 223,
+          "positive_rows": 238,
+          "precision_at_k_per_prediction_count": 0.12463162052945335,
+          "precision_at_k_ceiling": 0.12682942272725553,
+          "recall_at_k": 0.9369747899159664,
+          "episodes": 17,
+          "event_recall": 0.6470588235294118,
+          "detection_delay_median_days": 0.0
+        },
+        "VJA105": {
+          "alerts": 1820,
+          "hits": 158,
+          "positive_rows": 193,
+          "precision_at_k_per_prediction_count": 0.08681318681318682,
+          "precision_at_k_ceiling": 0.09450549450549452,
+          "recall_at_k": 0.8186528497409327,
+          "episodes": 24,
+          "event_recall": 0.25,
+          "detection_delay_median_days": 1.0
+        }
+      }
+    },
+    "statistical": {
+      "store_days_with_alerts": 453,
+      "alerts": 8686,
+      "hits": 1425,
+      "precision_at_k_per_prediction_count": 0.16300246886431868,
+      "precision_at_k_fixed_k": 0.15728476821192056,
+      "positive_rows": 1547,
+      "recall_at_k": 0.9211376858435681,
+      "episodes": 138,
+      "event_recall": 0.7028985507246377,
+      "event_recall_episodes_ge_3_days": 1.0,
+      "detection_delay_median_days": 1.0,
+      "detection_delay_mean_days": 0.6494845360824743,
+      "episode_length_mean_days": 11.210144927536232,
+      "detected_episode_length_mean_days": 15.474226804123711,
+      "detection_day_mean": 1.6494845360824741,
+      "phantom_days_after_first_flag": 1341,
+      "pr_auc_candidates": 0.9276033747991075,
+      "candidate_positive_rate": 0.13150156221282852,
+      "positives_reachable_as_candidates": 0.925016160310278,
+      "precision_at_k_ceiling": 0.1636647205199478,
+      "event_recall_reachable": 0.941747572815534,
+      "by_velocity_band": {
+        "fast": {
+          "alerts": 2760,
+          "hit_rate": 0.36594202898550726
+        },
+        "medium": {
+          "alerts": 5465,
+          "hit_rate": 0.07593778591033852
+        },
+        "slow": {
+          "alerts": 461,
+          "hit_rate": 0.0
+        }
+      },
+      "by_store": {
+        "BLR103": {
+          "alerts": 1779,
+          "hits": 535,
+          "positive_rows": 586,
+          "precision_at_k_per_prediction_count": 0.30038064251041546,
+          "precision_at_k_ceiling": 0.30204730917708217,
+          "recall_at_k": 0.9129692832764505,
+          "episodes": 49,
+          "event_recall": 0.673469387755102,
+          "detection_delay_median_days": 1.0
+        },
+        "CHN104": {
+          "alerts": 1607,
+          "hits": 258,
+          "positive_rows": 275,
+          "precision_at_k_per_prediction_count": 0.15575984312545738,
+          "precision_at_k_ceiling": 0.15575984312545738,
+          "recall_at_k": 0.9381818181818182,
+          "episodes": 27,
+          "event_recall": 0.8518518518518519,
+          "detection_delay_median_days": 1.0
+        },
+        "HYD101": {
+          "alerts": 1693,
+          "hits": 236,
+          "positive_rows": 255,
+          "precision_at_k_per_prediction_count": 0.1404470819666898,
+          "precision_at_k_ceiling": 0.1404470819666898,
+          "recall_at_k": 0.9254901960784314,
+          "episodes": 21,
+          "event_recall": 0.6190476190476191,
+          "detection_delay_median_days": 1.0
+        },
+        "HYD102": {
+          "alerts": 1787,
+          "hits": 224,
+          "positive_rows": 238,
+          "precision_at_k_per_prediction_count": 0.1251810710789039,
+          "precision_at_k_ceiling": 0.12682942272725553,
+          "recall_at_k": 0.9411764705882353,
+          "episodes": 17,
+          "event_recall": 0.7058823529411765,
+          "detection_delay_median_days": 0.5
+        },
+        "VJA105": {
+          "alerts": 1820,
+          "hits": 172,
+          "positive_rows": 193,
+          "precision_at_k_per_prediction_count": 0.09450549450549452,
+          "precision_at_k_ceiling": 0.09450549450549452,
+          "recall_at_k": 0.8911917098445595,
+          "episodes": 24,
+          "event_recall": 0.6666666666666666,
+          "detection_delay_median_days": 1.0
+        }
+      }
+    },
+    "supervised": {
+      "store_days_with_alerts": 453,
+      "alerts": 8686,
+      "hits": 1422,
+      "precision_at_k_per_prediction_count": 0.1626713430365041,
+      "precision_at_k_fixed_k": 0.15695364238410595,
+      "positive_rows": 1547,
+      "recall_at_k": 0.9191984486102133,
+      "episodes": 138,
+      "event_recall": 0.717391304347826,
+      "event_recall_episodes_ge_3_days": 1.0,
+      "detection_delay_median_days": 1.0,
+      "detection_delay_mean_days": 0.696969696969697,
+      "episode_length_mean_days": 11.210144927536232,
+      "detected_episode_length_mean_days": 15.202020202020202,
+      "detection_day_mean": 1.696969696969697,
+      "phantom_days_after_first_flag": 1337,
+      "pr_auc_candidates": 0.8499337224265027,
+      "candidate_positive_rate": 0.13150156221282852,
+      "positives_reachable_as_candidates": 0.925016160310278,
+      "precision_at_k_ceiling": 0.1636647205199478,
+      "event_recall_reachable": 0.9611650485436893,
+      "by_velocity_band": {
+        "fast": {
+          "alerts": 2683,
+          "hit_rate": 0.37644427879239656
+        },
+        "medium": {
+          "alerts": 5774,
+          "hit_rate": 0.07135434707308624
+        },
+        "slow": {
+          "alerts": 229,
+          "hit_rate": 0.0
+        }
+      },
+      "by_store": {
+        "BLR103": {
+          "alerts": 1779,
+          "hits": 536,
+          "positive_rows": 586,
+          "precision_at_k_per_prediction_count": 0.30093619806597105,
+          "precision_at_k_ceiling": 0.30204730917708217,
+          "recall_at_k": 0.9146757679180887,
+          "episodes": 49,
+          "event_recall": 0.6938775510204082,
+          "detection_delay_median_days": 1.0
+        },
+        "CHN104": {
+          "alerts": 1607,
+          "hits": 257,
+          "positive_rows": 275,
+          "precision_at_k_per_prediction_count": 0.1552103925760068,
+          "precision_at_k_ceiling": 0.15575984312545738,
+          "recall_at_k": 0.9345454545454546,
+          "episodes": 27,
+          "event_recall": 0.8518518518518519,
+          "detection_delay_median_days": 1.0
+        },
+        "HYD101": {
+          "alerts": 1693,
+          "hits": 236,
+          "positive_rows": 255,
+          "precision_at_k_per_prediction_count": 0.1404470819666898,
+          "precision_at_k_ceiling": 0.1404470819666898,
+          "recall_at_k": 0.9254901960784314,
+          "episodes": 21,
+          "event_recall": 0.6190476190476191,
+          "detection_delay_median_days": 1.0
+        },
+        "HYD102": {
+          "alerts": 1787,
+          "hits": 221,
+          "positive_rows": 238,
+          "precision_at_k_per_prediction_count": 0.12353271943055226,
+          "precision_at_k_ceiling": 0.12682942272725553,
+          "recall_at_k": 0.9285714285714286,
+          "episodes": 17,
+          "event_recall": 0.7647058823529411,
+          "detection_delay_median_days": 1.0
+        },
+        "VJA105": {
+          "alerts": 1820,
+          "hits": 172,
+          "positive_rows": 193,
+          "precision_at_k_per_prediction_count": 0.09450549450549452,
+          "precision_at_k_ceiling": 0.09450549450549452,
+          "recall_at_k": 0.8911917098445595,
+          "episodes": 24,
+          "event_recall": 0.6666666666666666,
+          "detection_delay_median_days": 1.0
+        }
+      }
+    },
+    "hybrid": {
+      "store_days_with_alerts": 453,
+      "alerts": 8686,
+      "hits": 1425,
+      "precision_at_k_per_prediction_count": 0.16300246886431868,
+      "precision_at_k_fixed_k": 0.15728476821192056,
+      "positive_rows": 1547,
+      "recall_at_k": 0.9211376858435681,
+      "episodes": 138,
+      "event_recall": 0.7028985507246377,
+      "event_recall_episodes_ge_3_days": 1.0,
+      "detection_delay_median_days": 1.0,
+      "detection_delay_mean_days": 0.6494845360824743,
+      "episode_length_mean_days": 11.210144927536232,
+      "detected_episode_length_mean_days": 15.474226804123711,
+      "detection_day_mean": 1.6494845360824741,
+      "phantom_days_after_first_flag": 1341,
+      "pr_auc_candidates": 0.928083441467102,
+      "candidate_positive_rate": 0.13150156221282852,
+      "positives_reachable_as_candidates": 0.925016160310278,
+      "precision_at_k_ceiling": 0.1636647205199478,
+      "event_recall_reachable": 0.941747572815534,
+      "by_velocity_band": {
+        "fast": {
+          "alerts": 2761,
+          "hit_rate": 0.3658094893154654
+        },
+        "medium": {
+          "alerts": 5531,
+          "hit_rate": 0.07503163984812873
+        },
+        "slow": {
+          "alerts": 394,
+          "hit_rate": 0.0
+        }
+      },
+      "by_store": {
+        "BLR103": {
+          "alerts": 1779,
+          "hits": 535,
+          "positive_rows": 586,
+          "precision_at_k_per_prediction_count": 0.30038064251041546,
+          "precision_at_k_ceiling": 0.30204730917708217,
+          "recall_at_k": 0.9129692832764505,
+          "episodes": 49,
+          "event_recall": 0.673469387755102,
+          "detection_delay_median_days": 1.0
+        },
+        "CHN104": {
+          "alerts": 1607,
+          "hits": 258,
+          "positive_rows": 275,
+          "precision_at_k_per_prediction_count": 0.15575984312545738,
+          "precision_at_k_ceiling": 0.15575984312545738,
+          "recall_at_k": 0.9381818181818182,
+          "episodes": 27,
+          "event_recall": 0.8518518518518519,
+          "detection_delay_median_days": 1.0
+        },
+        "HYD101": {
+          "alerts": 1693,
+          "hits": 236,
+          "positive_rows": 255,
+          "precision_at_k_per_prediction_count": 0.1404470819666898,
+          "precision_at_k_ceiling": 0.1404470819666898,
+          "recall_at_k": 0.9254901960784314,
+          "episodes": 21,
+          "event_recall": 0.6190476190476191,
+          "detection_delay_median_days": 1.0
+        },
+        "HYD102": {
+          "alerts": 1787,
+          "hits": 224,
+          "positive_rows": 238,
+          "precision_at_k_per_prediction_count": 0.1251810710789039,
+          "precision_at_k_ceiling": 0.12682942272725553,
+          "recall_at_k": 0.9411764705882353,
+          "episodes": 17,
+          "event_recall": 0.7058823529411765,
+          "detection_delay_median_days": 0.5
+        },
+        "VJA105": {
+          "alerts": 1820,
+          "hits": 172,
+          "positive_rows": 193,
+          "precision_at_k_per_prediction_count": 0.09450549450549452,
+          "precision_at_k_ceiling": 0.09450549450549452,
+          "recall_at_k": 0.8911917098445595,
+          "episodes": 24,
+          "event_recall": 0.6666666666666666,
+          "detection_delay_median_days": 1.0
+        }
+      }
+    },
+    "random": {
+      "store_days_with_alerts": 453,
+      "alerts": 8686,
+      "hits": 1178,
+      "precision_at_k_per_prediction_count": 0.1378247386535955,
+      "precision_at_k_fixed_k": 0.1321070380011974,
+      "positive_rows": 1547,
+      "recall_at_k": 0.7614738202973497,
+      "episodes": 138,
+      "event_recall": 0.644927536231884,
+      "event_recall_episodes_ge_3_days": 0.9791666666666666,
+      "detection_delay_median_days": 1.0,
+      "detection_delay_mean_days": 0.7078651685393258,
+      "episode_length_mean_days": 11.210144927536232,
+      "detected_episode_length_mean_days": 16.651685393258425,
+      "detection_day_mean": 1.7078651685393258,
+      "phantom_days_after_first_flag": 1330,
+      "pr_auc_candidates": 0.13333784482287314,
+      "candidate_positive_rate": 0.13150156221282852,
+      "positives_reachable_as_candidates": 0.925016160310278,
+      "precision_at_k_ceiling": 0.1636647205199478,
+      "event_recall_reachable": 0.8640776699029126,
+      "precision_random_in_stock": 0.036501143579904166,
+      "method": "expected precision of random picks; recall/event recall/delay from one random ranking (seed 0)",
+      "by_velocity_band": {
+        "fast": {
+          "alerts": 2271,
+          "hit_rate": 0.3712021136063408
+        },
+        "medium": {
+          "alerts": 5677,
+          "hit_rate": 0.059010040514356175
+        },
+        "slow": {
+          "alerts": 738,
+          "hit_rate": 0.0
+        }
+      },
+      "by_store": {
+        "BLR103": {
+          "alerts": 1779,
+          "hits": 418,
+          "positive_rows": 586,
+          "precision_at_k_per_prediction_count": 0.23538064251041543,
+          "precision_at_k_ceiling": 0.30204730917708217,
+          "recall_at_k": 0.7133105802047781,
+          "episodes": 49,
+          "event_recall": 0.5510204081632653,
+          "detection_delay_median_days": 1.0
+        },
+        "CHN104": {
+          "alerts": 1607,
+          "hits": 250,
+          "positive_rows": 275,
+          "precision_at_k_per_prediction_count": 0.15136423872985297,
+          "precision_at_k_ceiling": 0.15575984312545738,
+          "recall_at_k": 0.9090909090909091,
+          "episodes": 27,
+          "event_recall": 0.8518518518518519,
+          "detection_delay_median_days": 1.0
+        },
+        "HYD101": {
+          "alerts": 1693,
+          "hits": 215,
+          "positive_rows": 255,
+          "precision_at_k_per_prediction_count": 0.12878041530002313,
+          "precision_at_k_ceiling": 0.1404470819666898,
+          "recall_at_k": 0.8431372549019608,
+          "episodes": 21,
+          "event_recall": 0.5714285714285714,
+          "detection_delay_median_days": 1.0
+        },
+        "HYD102": {
+          "alerts": 1787,
+          "hits": 196,
+          "positive_rows": 238,
+          "precision_at_k_per_prediction_count": 0.10979645569428852,
+          "precision_at_k_ceiling": 0.12682942272725553,
+          "recall_at_k": 0.8235294117647058,
+          "episodes": 17,
+          "event_recall": 0.8823529411764706,
+          "detection_delay_median_days": 1.0
+        },
+        "VJA105": {
+          "alerts": 1820,
+          "hits": 99,
+          "positive_rows": 193,
+          "precision_at_k_per_prediction_count": 0.0543956043956044,
+          "precision_at_k_ceiling": 0.09450549450549452,
+          "recall_at_k": 0.5129533678756477,
+          "episodes": 24,
+          "event_recall": 0.5,
+          "detection_delay_median_days": 1.0
+        }
+      }
+    }
+  },
+  "synthetic": true,
+  "cause_hint_check_SYNTHETIC": {
+    "alerts_matched_to_true_phantoms": 1425,
+    "receiving_error_hint_rate_on_true_receiving_errors": 0.8793388429752066,
+    "receiving_error_hint_rate_on_true_shrinkage": 0.9536019536019537,
+    "crosstab": {
+      "chain_wide": {
+        "partial_shrinkage": 1,
+        "receiving_error": 0,
+        "theft_or_damage": 4,
+        "unrecorded_drift": 0
+      },
+      "receiving_error": {
+        "partial_shrinkage": 258,
+        "receiving_error": 532,
+        "theft_or_damage": 523,
+        "unrecorded_drift": 1
+      },
+      "theft_or_damage": {
+        "partial_shrinkage": 0,
+        "receiving_error": 58,
+        "theft_or_damage": 13,
+        "unrecorded_drift": 0
+      },
+      "unclear": {
+        "partial_shrinkage": 2,
+        "receiving_error": 15,
+        "theft_or_damage": 18,
+        "unrecorded_drift": 0
+      }
+    }
+  },
+  "primary_test_hits_estimated_recoverable": 3247215.53
+}

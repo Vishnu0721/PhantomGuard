@@ -10,7 +10,7 @@ import numpy as np
 import pandas as pd
 
 from .config import label_path
-from .ranking import rank_top_k
+from .ranking import rank_top_k, shelf_mask
 
 KEY = ["date", "store_id", "sku_id"]
 
@@ -105,7 +105,8 @@ def metrics_from_alerts(alerts: pd.DataFrame, truth: pd.DataFrame, candidates: p
 
 def _split_rows(p: pd.DataFrame, split: str, detectors: list[str]) -> pd.DataFrame:
     """Rows of one split with only the columns ranking and evaluation need (keeps memory flat)."""
-    cols = ["date", "store_id", "sku_id", "candidate", "split", "on_hand", "est_value_missed", "velocity_band"]
+    cols = ["date", "store_id", "sku_id", "candidate", "split", "on_hand", "est_value_missed", "velocity_band",
+            "peer_ratio_7", "store_zero_share"]
     cols += [f"{kind}_{d}" for d in detectors for kind in ("score", "risk")]
     return p.loc[p["split"].to_numpy() == split, [c for c in cols if c in p.columns]]
 
@@ -149,12 +150,15 @@ def random_baseline(sub: pd.DataFrame, truth: pd.DataFrame, k: int, seed: int = 
     """
     pos = set(zip(truth["date"].to_numpy(), truth["store_id"].astype(str), truth["sku_id"].astype(str)))
     keys = ["date", "store_id", "sku_id"]
-    frame = sub[keys + [c for c in ("candidate", "on_hand", "est_value_missed", "velocity_band") if c in sub.columns]].copy()
+    keep = [c for c in ("candidate", "on_hand", "est_value_missed", "velocity_band",
+                        "peer_ratio_7", "store_zero_share") if c in sub.columns]
+    frame = sub[keys + keep].copy()
     frame["store_id"] = frame["store_id"].astype(str)
     frame["sku_id"] = frame["sku_id"].astype(str)
     frame["y"] = [(d, s, q) in pos for d, s, q in zip(frame["date"].to_numpy(), frame["store_id"], frame["sku_id"])]
 
-    cand = frame[frame["candidate"]]
+    # Same shelf pool the ranked list uses, so the random expectation is comparable.
+    cand = frame[frame["candidate"].fillna(False) & shelf_mask(frame)]
     sd = cand.groupby(["date", "store_id"])["y"].agg(["sum", "size"])
     stock = frame[frame["on_hand"] > 0] if "on_hand" in frame.columns else frame
     sd_stock = stock.groupby(["date", "store_id"])["y"].mean()
@@ -163,7 +167,8 @@ def random_baseline(sub: pd.DataFrame, truth: pd.DataFrame, k: int, seed: int = 
     frame["score_random"] = np.where(frame["candidate"], rng.random(len(frame)), np.nan)
     frame["risk_random"] = 100.0 * frame["score_random"]
     alerts = rank_top_k(frame, "random", k)
-    cands = frame.loc[frame["candidate"], keys + ["score_random"]].rename(columns={"score_random": "score"})
+    shelf = frame["candidate"].fillna(False) & shelf_mask(frame)
+    cands = frame.loc[shelf, keys + ["score_random"]].rename(columns={"score_random": "score"})
     m = metrics_from_alerts(alerts, truth, cands, k)
     m["precision_at_k_per_prediction_count"] = float((sd["sum"] / sd["size"]).mean()) if len(sd) else float("nan")
     m["precision_at_k_fixed_k"] = float((np.minimum(sd["size"], k) * sd["sum"] / sd["size"] / k).mean()) \
@@ -187,13 +192,70 @@ def evaluate_detectors(p: pd.DataFrame, truth: pd.DataFrame, detectors: list[str
     out = {}
     for det in detectors:
         alerts = rank_top_k(sub, det, k)
-        cands = sub.loc[sub["candidate"], ["date", "store_id", "sku_id", f"score_{det}"]].rename(
+        shelf = sub["candidate"].fillna(False) & shelf_mask(sub)
+        cands = sub.loc[shelf, ["date", "store_id", "sku_id", f"score_{det}"]].rename(
             columns={f"score_{det}": "score"})
         m = metrics_from_alerts(alerts, t, cands, k)
         out[det] = _with_breakdowns(m, alerts, t, pos, k, cands) if by_band else m
     if include_random:
         out["random"] = random_baseline(sub, t, k)
     return out
+
+
+def cross_store_ablation(feats: pd.DataFrame, truth: pd.DataFrame, k: int, split: str = "test") -> dict:
+    """Precision@K of the statistical detector with and without cross-store evidence.
+
+    "With" uses peer damping and removes chain-wide and store-silent rows from each store's list.
+    "Without" forces the peer factor to 1 and leaves those rows on the list. The supervised model
+    is not retrained: zeroing its inputs after training would not be a fair comparison.
+    """
+    need = ["surprise", "peer_ratio_7", "trend_ratio", "candidate", "split", "date", "store_id", "sku_id"]
+    missing = [c for c in need if c not in feats.columns]
+    if missing:
+        return {"available": False, "reason": "scored panel is missing " + ", ".join(missing)}
+    cols = need + [c for c in ("est_value_missed", "store_zero_share", "on_hand") if c in feats.columns]
+    sub = feats.loc[feats["split"].to_numpy() == split, cols].copy()
+    if sub.empty:
+        return {"available": False, "reason": "no rows in this split"}
+    from .anomaly_detection import statistical_score
+    t = truth[truth["date"].isin(sub["date"].unique())]
+
+    def _scored(use_peer: bool) -> pd.DataFrame:
+        f = sub.copy()
+        if not use_peer:
+            f["peer_ratio_7"] = np.nan
+        s, r = statistical_score(f)
+        ok = f["candidate"].fillna(False).to_numpy()
+        f["score_statistical"] = np.where(ok, s, np.nan)
+        f["risk_statistical"] = np.where(ok, np.round(r, 1), np.nan)
+        if not use_peer:
+            f = f.drop(columns=[c for c in ("peer_ratio_7", "store_zero_share") if c in f.columns])
+        return f
+
+    def _precision(frame: pd.DataFrame) -> tuple[float, int]:
+        alerts = rank_top_k(frame, "statistical", k)
+        m = metrics_from_alerts(alerts, t, None, k)
+        return m["precision_at_k_per_prediction_count"], int(m["alerts"])
+
+    with_p, with_n = _precision(_scored(True))
+    without_p, without_n = _precision(_scored(False))
+    if not np.isfinite(with_p) or not np.isfinite(without_p):
+        finding = "Precision@K could not be computed for both sides."
+    elif abs(with_p - without_p) < 0.005:
+        finding = "Cross-store evidence did not change Precision@K on this test."
+    elif with_p > without_p:
+        finding = "Cross-store evidence raised Precision@K on this test."
+    else:
+        finding = "Cross-store evidence lowered Precision@K on this test, so it is not helping here."
+    return {
+        "available": True, "detector": "statistical",
+        "with_cross_store_precision_at_k": with_p, "without_cross_store_precision_at_k": without_p,
+        "with_cross_store_alerts": with_n, "without_cross_store_alerts": without_n,
+        "finding": finding,
+        "note": ("Statistical detector only, same test rows. With: peer damping, and chain-wide or "
+                 "store-silent rows removed from each store's list. Without: peer factor forced to 1 and "
+                 "those rows left on the list. The supervised model is not retrained."),
+    }
 
 
 def daily_precision(p: pd.DataFrame, truth: pd.DataFrame, detectors: list[str], k: int, split: str) -> pd.DataFrame:

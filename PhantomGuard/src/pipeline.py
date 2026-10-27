@@ -15,14 +15,14 @@ from .cause_analysis import add_possible_cause, synthetic_cause_agreement
 from .config import Paths, label_path, load_config
 from .data_loader import dataset_is_synthetic, load_all, load_training_labels
 from .data_validation import validate, write_report
-from .evaluation import (comparison_table, daily_precision, evaluate_detectors, injected_truth,
-                         load_hidden_labels)
+from .evaluation import (comparison_table, cross_store_ablation, daily_precision, evaluate_detectors,
+                         injected_truth, load_hidden_labels)
 from .explain import add_reason_codes, model_drivers
 from .demand_forecasting import add_history, fit_demand
 from .feature_engineering import build_features
 from .injection import inject_episodes
 from .preprocessing import build_panel
-from .ranking import rank_top_k
+from .ranking import chain_supply_table, rank_top_k
 from .revenue_estimation import add_revenue_columns, summarize
 from .train_model import train_supervised
 from .utils import get_logger, write_json
@@ -123,6 +123,7 @@ def run(config_path=None, skip_supervised: bool = False) -> dict:
     alerts["model_version"] = version
     alerts["is_synthetic"] = int(synthetic)
     alerts.to_parquet(paths.processed / "alerts.parquet", index=False)
+    chain_supply_table(feats, primary).to_parquet(paths.processed / "supply_alerts.parquet", index=False)
 
     # all-detector top-K for comparison pages and per-detector prediction files
     for det in detectors:
@@ -150,6 +151,7 @@ def run(config_path=None, skip_supervised: bool = False) -> dict:
         hit = np.array([(d, s, q) in pos for d, s, q in zip(test_alerts["date"].to_numpy(), test_alerts["store_id"],
                                                              test_alerts["sku_id"])])
         evaluation["primary_test_hits_estimated_recoverable"] = float(test_alerts.loc[hit, "recoverable_next_h"].sum())
+        evaluation["cross_store_ablation"] = cross_store_ablation(feats, truth, k, split="test")
 
     revenue = {"test_period": summarize(test_alerts, cfg), "all_periods": summarize(alerts, cfg)}
 
@@ -215,10 +217,14 @@ def _write_evaluation_md(meta: dict, paths: Paths, k: int) -> None:
     ev = meta["evaluation"]
     if ev.get("available"):
         title = "Synthetic hidden-label test" if meta["synthetic"] else "Hidden-label test"
-        lines += [f"## {title} (test split, top-{k} per store-day)", "", comparison_table(ev["results"], k), ""]
+        lines += [f"## {title} (test split, top-{k} per store-day)", "",
+                  "Precision, its ceiling and PR-AUC use the shelf-check list. When peer sales and the "
+                  "store-wide zero share are available, an item quiet across other stores is taken off every "
+                  "store's list, and a store that is silent that day is left off the list.",
+                  "", comparison_table(ev["results"], k), ""]
         rnd = ev["results"].get("random")
         if rnd:
-            lines += [f"`random` is a reference point: its P@{k} is the expected precision of picking eligible "
+            lines += [f"`random` is a reference point: its P@{k} is the expected precision of picking shelf-check "
                       f"candidates at random ({rnd['precision_at_k_per_prediction_count']:.3f}). Picking at random "
                       f"from every item with recorded stock would give {rnd['precision_random_in_stock']:.3f}. "
                       f"Recall, event recall and delay for `random` come from one seeded random ranking.", ""]
@@ -238,7 +244,17 @@ def _write_evaluation_md(meta: dict, paths: Paths, k: int) -> None:
                              f"{v['event_recall']:.3f} | {v['detection_delay_median_days']:.1f} |")
             lines += ["", f"A low P@{k} with a low ceiling means the store had few phantoms per day, not that the "
                           f"detector missed them.", ""]
-            lines.append("")
+        ab = ev.get("cross_store_ablation") or {}
+        if ab.get("available"):
+            lines += ["## Cross-store evidence", "",
+                      f"- Statistical detector with it: P@{k} {ab['with_cross_store_precision_at_k']:.3f} "
+                      f"({ab['with_cross_store_alerts']:,} alerts)",
+                      f"- Statistical detector without it: P@{k} {ab['without_cross_store_precision_at_k']:.3f} "
+                      f"({ab['without_cross_store_alerts']:,} alerts)",
+                      f"- {ab['finding']}", f"- {ab['note']}", ""]
+        elif ab.get("reason"):
+            lines += ["## Cross-store evidence", "", f"Not computed: {ab['reason']}", ""]
+        lines.append("")
     else:
         lines += ["## Hidden-label test", "", "No hidden evaluation labels configured; run the official evaluator on "
                   "`outputs/submission/predictions_for_evaluator.csv`.", ""]

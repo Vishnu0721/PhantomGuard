@@ -176,15 +176,16 @@ with right:
                        text=[money(n, cur) for n in nets], hovertemplate="%{x}% caught<br>%{text}<extra></extra>")
         marks = [40, 60, 80]
         f2.add_scatter(x=marks, y=[compute(v, m)["net"] / scale for m in marks], mode="markers+text",
-                       text=[money(compute(v, m)["net"], cur) for m in marks], textposition="top left",
+                       text=[money(compute(v, m)["net"], cur) for m in marks],
+                       textposition=["top center", "bottom center", "top center"],
                        marker=dict(size=9, color=COLORS["sky"]), name="40 / 60 / 80%", hoverinfo="skip")
         f2.add_scatter(x=[v["recall"]], y=[out["net"] / scale], mode="markers", marker=dict(size=13, color=COLORS["blue"],
                        line=dict(width=2, color="white")), name="Current input", text=[money(out["net"], cur)],
                        hovertemplate="current: %{x:.1f}% caught<br>%{text}<extra></extra>")
         f2.add_vline(x=v["recall"], line_dash="dot", line_color=COLORS["blue"], opacity=0.5)
         f2.add_hline(y=0, line_color="#CBD5E1")
-        f2.update_layout(height=270, xaxis=dict(title="Episodes caught (%)", ticksuffix="%", range=[0, 100]),
-                         yaxis=axis_money, showlegend=False)
+        f2.update_layout(height=290, xaxis=dict(title="Episodes caught (%)", ticksuffix="%", range=[0, 100]),
+                         yaxis=axis_money, showlegend=False, margin=dict(t=28, b=4))
         st.plotly_chart(f2, width="stretch", config={"displayModeBar": False})
 
 st.write("")
@@ -209,6 +210,8 @@ with st.container(key="card_math"):
         st.caption(f"With the measured inputs, sales-days saved per year match the benchmark's measured phantom days "
                    f"after the first flag ({res['phantom_days_after_first_flag']:,} in the {test_days}-day test "
                    f"period on {series:,} pairs), scaled to the chain size and a full year.")
+    st.caption("A confirmed gap from a shelf count is shown on Physical Inspection for that item only. "
+               "It is not added to this annual estimate.")
 
 footnote(meta, "Checking cost assumes every one of the daily check slots is used. Savings are estimates of margin "
                "on sales that would otherwise be lost, not recovered or verified revenue. Measured inputs come "

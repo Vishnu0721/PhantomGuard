@@ -49,7 +49,7 @@ with tab1:
                          column_config=metric_formats(t))
             rnd = ev["results"].get("random")
             if rnd:
-                st.caption(f"**random** is a reference point: its P@{k} is the expected precision of picking eligible "
+                st.caption(f"**random** is a reference point: its P@{k} is the expected precision of picking shelf-check "
                            f"candidates at random. Picking at random from every item with recorded stock would give "
                            f"{rnd['precision_random_in_stock']:.1%}. Its recall and delay come from one seeded random "
                            f"ranking.")
@@ -63,7 +63,7 @@ with tab1:
             ceiling = ev["results"][meta["primary_detector"]].get("precision_at_k_ceiling")
             if ceiling:
                 fig.add_hline(y=ceiling, line_dash="dot", line_color=COLORS["amber"],
-                              annotation_text=f"P@{k} ceiling {ceiling:.2f}", annotation_position="top left")
+                              annotation_text=f"P@{k} ceiling {ceiling:.2f}", annotation_position="bottom right")
             fig.update_layout(height=300)
             st.plotly_chart(fig, width="stretch", config={"displayModeBar": False})
         with g2, st.container(key="card_evaldaily"):
@@ -194,7 +194,7 @@ assortments there are fewer than {k} true phantoms per store-day, so every detec
 **Eligibility.** An item can be recommended only if recorded stock is positive, the day's sales were observed
 (missing sales are never treated as zero), the store was not closed, and the item had a zero-sale day.
 
-**Scores.** Risk is a 0-100 ranking score and is not a calibrated probability.
+**Scores.** The rank score is a 0-100 ordering and is not a calibrated probability.
 
 **Revenue.** Estimates from expected demand x price x stated assumptions (horizon, recovery rate, inspection
 time and wage). They are not measured or recovered revenue.

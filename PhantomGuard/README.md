@@ -54,7 +54,7 @@ If port 8501 is busy, run `python -m streamlit run app/dashboard.py --server.por
 **Optional - run the tests**
 
 ```powershell
-python -m pytest -q                       # 40 tests (1 skipped until evaluate.py is supplied)
+python -m pytest -q                       # 46 tests pass; 1 skipped until evaluate.py is supplied
 ```
 
 ### Common problems
@@ -138,11 +138,13 @@ The brand names are made up and the data is not real.
   and in the footnote of every page.
 
 **Dashboard pages.** The app has six pages. Stores appear by name (e.g. "Indiranagar, Bengaluru"), causes use plain labels, and disclaimers sit in a footnote on each page:
-- **Executive Overview:** KPIs, high-risk trend, stores, categories and likely causes.
-- **Daily Priority Queue:** a filter bar and a compact list. Selecting a row opens a detail panel with the
-  reasons, plus Investigate and Record check buttons. Downloads: a printable "Today's 20" list (HTML, one
-  A4 page per store with barcode, stock, where to look and result boxes; print or save as PDF from the
-  browser) and a CSV pick list.
+- **Executive Overview:** KPIs, high-risk trend, stores, categories and possible causes. The detection card
+  shows Precision@20 for the chosen detector, the zero-sales rule, random picks among shelf-check candidates,
+  and the ceiling, plus median delay against the rule. A fixed run of zero-sales days is the weaker policy.
+- **Daily Priority Queue:** a filter bar and a compact list ordered by rank score. Selecting a row opens a
+  detail panel with the reasons, plus Investigate and Record check buttons. Downloads: a printable "Today's 20"
+  list (HTML, one A4 page per store with barcode, stock, where to look and result boxes; print or save as PDF
+  from the browser) and a CSV pick list. Chain-wide silences are listed once, off the shelf-check list.
 - **SKU Investigation:** item master (brand, pack, MRP, barcode), sales vs expected vs recorded stock, peer stores, reasons, risk by detector.
 - **Physical Inspection:** an optional PIN set via `.env`, a form and the audit log.
 - **Model Evaluation:** detector comparison with the random baseline, ceiling, results by store, daily precision, demand model, rare-case weighting choice, feature importance, methods and limits.
@@ -150,6 +152,18 @@ The brand names are made up and the data is not real.
   measured on the loaded (synthetic) run; the other reproduces the slide 7 example, whose inputs are
   placeholders. Every input shows where its value comes from. These are estimates, not observed savings.
   See "How the savings calculator works" below.
+
+**A four-stop walk.** Open these pages in this order when showing the product:
+
+1. **Daily Priority Queue.** Up to 20 shelf checks per store, ordered by rank score. The rank score is a
+   0–100 ordering, not a probability and not a percent. An item that is quiet in other stores is not
+   repeated on every store's list; it appears once under "Not a shelf check".
+2. **SKU Investigation.** The chart compares sales, expected demand and recorded stock for the selected item.
+3. **Physical Inspection.** Record what was on the shelf. After a count is saved, that item's confirmed gap
+   is (system stock − counted units) × price. No count means no confirmed figure, and the figure is not
+   added to the annual estimate.
+4. **Savings Calculator.** The annual figure stays an estimate. The formula is on the page, and the word
+   "recovered" is not used for it.
 
 **How the savings calculator works.** It estimates the margin a chain stops losing in a year because
 phantoms are flagged early, minus the staff cost of the daily checks. Only the days after the first flag
@@ -195,24 +209,22 @@ These are **synthetic benchmark** numbers only. Full tables are in `reports/eval
 
 | Detector | P@20 | P@20 ceiling | PR-AUC | Median detection delay | Event recall (episodes of 3+ days) |
 |---|---:|---:|---:|---:|---:|
-| random (expected) | 0.153 | 0.697 | 0.153 | 2 days | 0.939 |
-| rule baseline | 0.583 | 0.697 | 0.747 | 5 days | 0.884 |
-| statistical | 0.654 | 0.697 | 0.948 | 1 day | 0.974 |
-| supervised | 0.644 | 0.697 | 0.770 | 1 day | 0.976 |
-| **hybrid (default)** | **0.652** | 0.697 | **0.949** | **1 day** | 0.974 |
+| random (expected) | 0.161 | 0.692 | 0.161 | 1 day | 0.929 |
+| rule baseline | 0.609 | 0.692 | 0.866 | 4 days | 0.918 |
+| statistical | 0.653 | 0.692 | 0.954 | 1 day | 0.963 |
+| supervised | 0.652 | 0.692 | 0.877 | 1 day | 0.966 |
+| **hybrid (default)** | **0.654** | 0.692 | **0.957** | **1 day** | 0.968 |
 
-- **Random baseline.** The random baseline's 0.153 is high because stale-stock candidates are already
-  enriched with phantoms. Among all in-stock items the phantom share is 4.2%. Its event recall is close to the
-  detectors' because long episodes get flagged eventually by chance, so use P@20, PR-AUC and delay to compare
-  detectors, not event recall.
-- **Rare-case weighting.** Auto mode chose `balanced`: hybrid validation AP rose from 0.922 to 0.934. The
-  supervised model alone lost test PR-AUC (0.816 to 0.770), while hybrid was unchanged (0.948 to 0.949).
-- **By store (hybrid).** P@20 ranges from 0.29 (VJA105, ceiling 0.32) to 0.91 (CHN104, ceiling 0.95), and
-  every store is within 0.06 of its own ceiling. A low score mostly means that store had few phantoms per day.
+An item quiet across other stores is left off every store's list, and a store that is silent that day is left off too. Precision, the ceiling and PR-AUC are measured on that shelf-check list.
 
-**Small default set (100 SKUs x 5 stores, 477 series, 2.8% phantom rows).** Few phantoms fall on each store-day, so every detector reaches the P@20 ceiling of 0.164 (0.160 to 0.163; random 0.138). PR-AUC still separates them: random 0.13, rule 0.75, statistical 0.93, supervised 0.85 and hybrid 0.93.
+- **Random baseline.** 0.161 is the expected precision of picking shelf-check candidates at random. Among all in-stock items the phantom share is 4.2%. Event recall stays close to the detectors' because long episodes get flagged eventually by chance, so use P@20, PR-AUC and delay to compare detectors.
+- **Cross-store evidence.** On the statistical detector, Precision@20 is 0.653 with peer damping and this routing, and 0.647 when the peer factor is forced to 1 and those rows stay on the list. The lift is small. The supervised model was not retrained to chase it.
+- **Rare-case weighting.** Auto mode chose `balanced`: hybrid validation AP rose from 0.922 to 0.934 on injected validation episodes.
+- **By store (hybrid).** P@20 ranges from 0.289 (VJA105, ceiling 0.312) to 0.912 (CHN104, ceiling 0.948), and every store is within 0.06 of its own ceiling. A low score mostly means that store had few phantoms per day.
 
-Hit rate by sales speed (medium set, hybrid): fast 0.79, medium 0.45, slow 0.16. Slow movers remain hard.
+**Small default set (100 SKUs x 5 stores, 477 series, 2.8% phantom rows).** This is what the dashboard loads. Few phantoms fall on each store-day, so the detectors sit on the P@20 ceiling of 0.165 (rule 0.162, hybrid 0.164, random among shelf candidates 0.141). PR-AUC still separates them: random 0.135, rule 0.780, statistical 0.929, supervised 0.858 and hybrid 0.929. Cross-store evidence did not change Precision@20 here (0.164 with it, 0.163 without).
+
+Hit rate by sales speed (medium set, hybrid): fast 0.755, medium 0.466, slow 0.375.
 
 ## Using the official dataset
 
