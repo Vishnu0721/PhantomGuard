@@ -1,0 +1,9 @@
+{
+  "shipped_at": "2026-10-28T21:45:55",
+  "source_model_version": "pg-20261028-214553",
+  "primary_detector": "hybrid",
+  "demand_choice": "statistical",
+  "supervised_status": "trained",
+  "config": "C:\\Users\\bv793\\AppData\\Local\\Temp\\pytest-of-vishnu_07\\pytest-25\\pg0\\tiny.yaml",
+  "lightgbm_note": "Trained with deterministic=True and force_col_wise=True; pin lightgbm in requirements.txt."
+}

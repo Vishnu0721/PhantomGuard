@@ -21,6 +21,16 @@ OUTCOMES = [
     "Product delisted / not ranged",
     "Could not inspect",
 ]
+# What the manager did after looking — separate from the shelf outcome.
+ACTIONS = [
+    "Checked shelf / backroom only",
+    "Corrected system stock",
+    "Moved stock to shelf",
+    "Escalated supply / HQ",
+    "No further action (false alert / delisted)",
+    "Could not complete check",
+    "Other (see notes)",
+]
 CONFIRMED = {"Confirmed phantom - shelf empty", "Damaged or expired stock found"}
 NOT_PHANTOM = {"Item found on shelf (false alert)"}
 
@@ -69,7 +79,9 @@ CREATE TABLE IF NOT EXISTS audits (
     corrected_on_hand INTEGER,
     inspector TEXT,
     notes TEXT,
-    is_synthetic INTEGER NOT NULL DEFAULT 0
+    is_synthetic INTEGER NOT NULL DEFAULT 0,
+    action_taken TEXT,
+    follow_up_needed INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS ix_audits_key ON audits(alert_date, store_id, sku_id);
 """
@@ -81,17 +93,36 @@ class AuditStore:
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         with closing(self._conn()) as con:
             con.executescript(SCHEMA)
+            self._migrate(con)
             con.commit()
 
     def _conn(self):
-        return sqlite3.connect(self.db_path)
+        # timeout avoids "database is locked" under Streamlit multi-tab / rapid reruns
+        con = sqlite3.connect(self.db_path, timeout=30)
+        try:
+            con.execute("PRAGMA journal_mode=WAL")
+        except sqlite3.Error:
+            pass
+        return con
+
+    @staticmethod
+    def _migrate(con: sqlite3.Connection) -> None:
+        """Add Phase-1 columns on older DBs without wiping existing audits."""
+        cols = {row[1] for row in con.execute("PRAGMA table_info(audits)")}
+        if "action_taken" not in cols:
+            con.execute("ALTER TABLE audits ADD COLUMN action_taken TEXT")
+        if "follow_up_needed" not in cols:
+            con.execute("ALTER TABLE audits ADD COLUMN follow_up_needed INTEGER NOT NULL DEFAULT 0")
 
     def record(self, *, alert_date: str, store_id: str, sku_id: str, outcome: str, alert_rank: int | None = None,
                risk_score: float | None = None, detector: str | None = None, model_version: str | None = None,
                units_found: int | None = None, corrected_on_hand: int | None = None, inspector: str | None = None,
-               notes: str | None = None, is_synthetic: bool = False) -> int:
+               notes: str | None = None, is_synthetic: bool = False,
+               action_taken: str | None = None, follow_up_needed: bool = False) -> int:
         if outcome not in OUTCOMES:
             raise ValueError(f"Unknown outcome '{outcome}'. Allowed: {OUTCOMES}")
+        if action_taken is not None and action_taken not in ACTIONS:
+            raise ValueError(f"Unknown action_taken '{action_taken}'. Allowed: {ACTIONS}")
         if units_found is not None and units_found < 0:
             raise ValueError("units_found cannot be negative")
         if corrected_on_hand is not None and corrected_on_hand < 0:
@@ -99,11 +130,13 @@ class AuditStore:
         with closing(self._conn()) as con:
             cur = con.execute(
                 "INSERT INTO audits (created_at, alert_date, store_id, sku_id, alert_rank, risk_score, detector, "
-                "model_version, outcome, units_found, corrected_on_hand, inspector, notes, is_synthetic) "
-                "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                "model_version, outcome, units_found, corrected_on_hand, inspector, notes, is_synthetic, "
+                "action_taken, follow_up_needed) "
+                "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 (datetime.now().isoformat(timespec="seconds"), str(alert_date)[:10], str(store_id), str(sku_id),
                  alert_rank, risk_score, detector, model_version, outcome, units_found, corrected_on_hand,
-                 (inspector or "").strip()[:80] or None, (notes or "").strip()[:1000] or None, int(bool(is_synthetic))))
+                 (inspector or "").strip()[:80] or None, (notes or "").strip()[:1000] or None, int(bool(is_synthetic)),
+                 action_taken, int(bool(follow_up_needed))))
             con.commit()
             return int(cur.lastrowid)
 
@@ -122,11 +155,13 @@ class AuditStore:
         inspected = df[df["outcome"] != "Could not inspect"] if len(df) else df
         n = len(inspected)
         confirmed = int(inspected["outcome"].isin(CONFIRMED).sum()) if n else 0
+        follow = int(df["follow_up_needed"].fillna(0).astype(int).sum()) if len(df) and "follow_up_needed" in df.columns else 0
         return {
             "audits": int(len(df)),
             "inspected": int(n),
             "confirmed": confirmed,
             "audit_precision": confirmed / n if n else None,
+            "follow_up_needed": follow,
             "by_outcome": df["outcome"].value_counts().to_dict() if len(df) else {},
         }
 

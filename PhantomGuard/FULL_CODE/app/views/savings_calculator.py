@@ -7,8 +7,12 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
-from components.data import get_config, load_alerts, load_meta, pipeline_ready
+from components.data import (get_audit_store, get_config, load_alerts, load_meta, load_post_check_metrics,
+                             pipeline_ready)
 from components.ui import COLORS, footnote, kpi, money, no_data_message, section, setup_page
+from src.outcome_verify import (POST_CHECK_DAYS, RECURRENCE_DAYS, enrich_audit_outcomes, find_recurrences,
+                                summarize_post_check_signals)
+from src.revenue_estimation import summarize_verified_impact
 
 if not pipeline_ready():
     setup_page("Savings Calculator")
@@ -20,17 +24,13 @@ cur, rev = cfg["revenue"]["currency"], cfg["revenue"]
 k = int(meta["top_k"])
 setup_page(
     "Savings Calculator",
-    "Annual estimate of margin protected when phantoms are found early across the chain’s stores. "
-    "Every figure comes from the assumptions on the left — not from another marketplace or platform.",
+    "What could we save (planning estimate), and what have we actually verified from shelf counts?",
     meta,
 )
-st.caption(
-    "Demand differs by store (see SKU Investigation). This page scales that pattern to a full year and "
-    "subtracts the cost of the daily checks. It is not a Flipkart-style product recommender."
-)
 
-# ---- presets -------------------------------------------------------------------------------------------
-# Brief example = illustrative placeholders from the problem brief (not this run's metrics).
+tab_plan, tab_verified = st.tabs(["1. Planning estimate", "2. Verified impact"])
+
+# ---- shared presets (planning tab only) -----------------------------------------------------------
 BRIEF = {"pairs": 20000, "stores": 25, "rate": 3.0, "ep_len": 21.0, "caught_len": 21.0, "recall": 60.0,
          "det_day": 4.0, "units": 1.5, "price": 250.0, "margin": 25.0, "minutes": 2.0, "wage": 150.0}
 SRC_BRIEF = {key: "brief placeholder" for key in BRIEF}
@@ -46,7 +46,6 @@ if len(test) and units > 0 and "unit_price" in test.columns:
 else:
     price = BRIEF["price"]
 
-# Always available: chain size + item value from this pipeline run (no hidden labels required).
 run_preset = {
     "pairs": series, "stores": n_stores,
     "rate": BRIEF["rate"], "ep_len": BRIEF["ep_len"], "caught_len": BRIEF["caught_len"],
@@ -64,7 +63,6 @@ src_run = {
 }
 RUN_LABEL = "From this pipeline run"
 
-# Optional upgrade when a labelled evaluation exists (synthetic hidden test or similar).
 ev = meta.get("evaluation", {})
 prim = meta["primary_detector"]
 res = ev.get("results", {}).get(prim, {}) if ev.get("available") else {}
@@ -87,36 +85,17 @@ if res.get("episode_length_mean_days") is not None:
 presets = {RUN_LABEL: (run_preset, src_run), BRIEF_LABEL: (BRIEF, SRC_BRIEF)}
 if measured:
     presets = {measured_label: (measured, src_measured), **presets}
-SLIDE = BRIEF  # field keys / edited tracking
-SLIDE_LABEL = BRIEF_LABEL
+SLIDE = BRIEF
 
 
 def _load_preset() -> None:
     choice = st.session_state.get("sv_preset")
-    if choice not in presets:                       # segmented control was clicked off: keep the last preset
+    if choice not in presets:
         choice = st.session_state.get("sv_preset_last", next(iter(presets)))
         st.session_state["sv_preset"] = choice
     st.session_state["sv_preset_last"] = choice
     for key, val in presets[choice][0].items():
         st.session_state[f"sv_{key}"] = val
-
-
-if st.session_state.get("sv_preset") not in presets:
-    st.session_state["sv_preset"] = next(iter(presets))
-    _load_preset()
-base, sources = presets[st.session_state["sv_preset"]]
-edited = {key for key in SLIDE if float(st.session_state.get(f"sv_{key}", base[key])) != float(base[key])}
-
-# ---- preset bar ----------------------------------------------------------------------------------------
-with st.container(key="filters"):
-    c1, c2, c3 = st.columns([3.2, 1.6, 0.8], vertical_alignment="center")
-    c1.segmented_control("Starting values", list(presets), key="sv_preset", on_change=_load_preset)
-    if edited:
-        c2.markdown(f'<span class="pg-chip warn">{len(edited)} value{"s" if len(edited) > 1 else ""} edited</span>',
-                    unsafe_allow_html=True)
-    else:
-        c2.markdown('<span class="pg-chip brand">Using preset values</span>', unsafe_allow_html=True)
-    c3.button("Reset", icon=":material/restart_alt:", on_click=_load_preset, disabled=not edited, width="stretch")
 
 
 def compute(x: dict, recall_pct: float | None = None) -> dict:
@@ -147,115 +126,218 @@ FIELDS = [
                          ("Staff cost per hour (\u20b9)", "wage", 10.0, "%.0f", 0.0, None)]),
 ]
 
-left, right = st.columns([1, 1.6], gap="medium")
-with left, st.container(key="card_inputs"):
-    section("Assumptions", "edit any value")
-    for gi, (group, fields) in enumerate(FIELDS):
-        st.markdown(f'<div class="pg-group{" first" if gi == 0 else ""}">{group}</div>', unsafe_allow_html=True)
-        for label, key, step, fmt, minv, maxv in fields:
-            a, b = st.columns([1.5, 1], vertical_alignment="center")
-            src = f"edited (preset {base[key]:g})" if key in edited else sources.get(key, "")
-            a.markdown(f'<div class="pg-field"><div class="l">{html.escape(label)}</div>'
-                       f'<div class="s{" edited" if key in edited else ""}">{html.escape(src)}</div></div>',
-                       unsafe_allow_html=True)
-            b.number_input(label, key=f"sv_{key}", step=step, format=fmt, min_value=minv, max_value=maxv,
-                           label_visibility="collapsed")
 
-v = {key: float(st.session_state[f"sv_{key}"]) for key in SLIDE}
-out = compute(v)
-ret = out["gross"] / out["cost"] if out["cost"] > 0 else None
-gross_per_pct = out["gross"] / v["recall"] if v["recall"] > 0 else 0.0
-breakeven = out["cost"] / gross_per_pct if gross_per_pct > 0 else None
+with tab_plan:
+    st.caption(
+        "This tab is a **what-if calculator**. Every rupee comes from the assumptions on the left — "
+        "not from confirmed shelf counts. Catch rate and recovery are editable hypotheses."
+    )
+    if st.session_state.get("sv_preset") not in presets:
+        st.session_state["sv_preset"] = next(iter(presets))
+        _load_preset()
+    base, sources = presets[st.session_state["sv_preset"]]
+    edited = {key for key in SLIDE if float(st.session_state.get(f"sv_{key}", base[key])) != float(base[key])}
 
-peak = max(abs(out["gross"]), abs(out["net"]), abs(out["cost"]), 1.0)
-scale, unit = (1e7, " Cr") if peak >= 1e7 else (1e5, " L") if peak >= 1e5 else (1.0, "")
-axis_money = dict(tickprefix="\u20b9", ticksuffix=unit, separatethousands=True)
+    with st.container(key="filters"):
+        c1, c2, c3 = st.columns([3.2, 1.6, 0.8], vertical_alignment="center")
+        c1.segmented_control("Starting values", list(presets), key="sv_preset", on_change=_load_preset)
+        if edited:
+            c2.markdown(
+                f'<span class="pg-chip warn">{len(edited)} value{"s" if len(edited) > 1 else ""} edited</span>',
+                unsafe_allow_html=True)
+        else:
+            c2.markdown('<span class="pg-chip brand">Using preset values</span>', unsafe_allow_html=True)
+        c3.button("Reset", icon=":material/restart_alt:", on_click=_load_preset, disabled=not edited,
+                  width="stretch")
 
-with right:
-    c = st.columns(4)
-    kpi(c[0], "Phantom days a year", f"{out['phantom_days']:,.0f}", f"{out['episodes']:,.0f} episodes")
-    kpi(c[1], "Caught early", f"{out['caught']:,.0f}", f"{v['recall']:.0f}% of episodes, day {v['det_day']:.1f}")
-    kpi(c[2], "Margin protected", money(out["gross"], cur), f"{out['saved_days']:,.0f} sales-days saved")
-    kpi(c[3], "Net saving a year", money(out["net"], cur),
-        f"after {money(out['cost'], cur)} checking" + (f"<br>{ret:.1f}× the checking cost" if ret else ""), accent=True)
+    left, right = st.columns([1, 1.6], gap="medium")
+    with left, st.container(key="card_inputs"):
+        section("Assumptions", "edit any value · all results below update from these")
+        for gi, (group, fields) in enumerate(FIELDS):
+            st.markdown(f'<div class="pg-group{" first" if gi == 0 else ""}">{group}</div>',
+                        unsafe_allow_html=True)
+            for label, key, step, fmt, minv, maxv in fields:
+                a, b = st.columns([1.5, 1], vertical_alignment="center")
+                src = f"edited (preset {base[key]:g})" if key in edited else sources.get(key, "")
+                a.markdown(f'<div class="pg-field"><div class="l">{html.escape(label)}</div>'
+                           f'<div class="s{" edited" if key in edited else ""}">{html.escape(src)}</div></div>',
+                           unsafe_allow_html=True)
+                b.number_input(label, key=f"sv_{key}", step=step, format=fmt, min_value=minv, max_value=maxv,
+                               label_visibility="collapsed")
+
+    v = {key: float(st.session_state[f"sv_{key}"]) for key in SLIDE}
+    out = compute(v)
+    ret = out["gross"] / out["cost"] if out["cost"] > 0 else None
+    gross_per_pct = out["gross"] / v["recall"] if v["recall"] > 0 else 0.0
+    breakeven = out["cost"] / gross_per_pct if gross_per_pct > 0 else None
+    peak = max(abs(out["gross"]), abs(out["net"]), abs(out["cost"]), 1.0)
+    scale, unit = (1e7, " Cr") if peak >= 1e7 else (1e5, " L") if peak >= 1e5 else (1.0, "")
+    axis_money = dict(tickprefix="\u20b9", ticksuffix=unit, separatethousands=True)
+
+    with right:
+        c = st.columns(4)
+        kpi(c[0], "Phantom days / year", f"{out['phantom_days']:,.0f}", f"{out['episodes']:,.0f} episodes · assumed")
+        kpi(c[1], "Caught early (assumed)", f"{out['caught']:,.0f}",
+            f"{v['recall']:.0f}% of episodes, day {v['det_day']:.1f}")
+        kpi(c[2], "Estimated margin protected", money(out["gross"], cur),
+            f"{out['saved_days']:,.0f} sales-days · not verified")
+        kpi(c[3], "Potential net benefit", money(out["net"], cur),
+            f"after {money(out['cost'], cur)} checking cost · estimate only", accent_ok=True)
+        st.write("")
+        with st.container(key="card_bridge"):
+            section("Where the estimated margin goes", "assumption arithmetic only")
+            fig = go.Figure(go.Waterfall(
+                orientation="v",
+                measure=["absolute", "relative", "total"],
+                x=["Est. margin protected", "Checking cost", "Potential net"],
+                y=[out["gross"] / scale, -out["cost"] / scale, out["net"] / scale],
+                text=[money(out["gross"], cur), money(-out["cost"], cur), money(out["net"], cur)],
+                textposition="outside",
+                connector={"line": {"color": "#CBD5E1", "width": 1}},
+                increasing={"marker": {"color": COLORS["blue"]}},
+                decreasing={"marker": {"color": COLORS["amber"]}},
+                totals={"marker": {"color": COLORS["green"] if out["net"] >= 0 else COLORS["red"]}},
+                hovertemplate="%{x}<br>%{text}<extra></extra>",
+            ))
+            fig.update_layout(height=300, showlegend=False, margin=dict(t=28, b=8, l=8, r=8),
+                              yaxis=axis_money, xaxis=dict(tickfont=dict(size=12)))
+            st.plotly_chart(fig, width="stretch", config={"displayModeBar": False})
+            st.caption(
+                f"Of {money(out['gross'], cur)} **estimated** margin protected, checking takes "
+                f"**{money(out['cost'], cur)}** and **{money(out['net'], cur)}** remains as potential net benefit."
+            )
+        st.write("")
+        with st.container(key="card_sens"):
+            be_text = (f"break-even at {breakeven:.0f}% caught" if breakeven is not None and breakeven <= 100
+                       else "no break-even below 100%" if breakeven is not None else "")
+            section("If catch rate changes", be_text)
+            grid = np.arange(0, 101, 5)
+            nets = [compute(v, g)["net"] for g in grid]
+            f2 = go.Figure()
+            f2.add_scatter(x=grid, y=[n / scale for n in nets], mode="lines",
+                           line=dict(color=COLORS["blue"], width=2.5), name="Potential net",
+                           fill="tozeroy", fillcolor="rgba(37,99,235,0.08)",
+                           text=[money(n, cur) for n in nets],
+                           hovertemplate="%{x}% caught<br>%{text}<extra></extra>")
+            f2.add_scatter(x=[v["recall"]], y=[out["net"] / scale], mode="markers",
+                           marker=dict(size=13, color=COLORS["blue"], line=dict(width=2, color="white")),
+                           name="Current input", text=[money(out["net"], cur)],
+                           hovertemplate="current: %{x:.1f}% caught<br>%{text}<extra></extra>")
+            f2.add_vline(x=v["recall"], line_dash="dot", line_color=COLORS["blue"], opacity=0.5)
+            f2.add_hline(y=0, line_color="#CBD5E1")
+            f2.update_layout(height=280, xaxis=dict(title="Episodes caught (%)", ticksuffix="%", range=[0, 100]),
+                             yaxis=axis_money, showlegend=False, margin=dict(t=28, b=4))
+            st.plotly_chart(f2, width="stretch", config={"displayModeBar": False})
+
     st.write("")
-    with st.container(key="card_bridge"):
-        section("Where the margin goes", "Margin protected → checking cost → net saving")
-        # Waterfall: clearer than Sankey for three money steps (same arithmetic).
-        fig = go.Figure(go.Waterfall(
-            orientation="v",
-            measure=["absolute", "relative", "total"],
-            x=["Margin protected", "Checking cost", "Net saving"],
-            y=[out["gross"] / scale, -out["cost"] / scale, out["net"] / scale],
-            text=[money(out["gross"], cur), money(-out["cost"], cur), money(out["net"], cur)],
-            textposition="outside",
-            connector={"line": {"color": "#CBD5E1", "width": 1}},
-            increasing={"marker": {"color": COLORS["blue"]}},
-            decreasing={"marker": {"color": COLORS["amber"]}},
-            totals={"marker": {"color": COLORS["green"] if out["net"] >= 0 else COLORS["red"]}},
-            hovertemplate="%{x}<br>%{text}<extra></extra>",
-        ))
-        fig.update_layout(
-            height=300, showlegend=False, margin=dict(t=28, b=8, l=8, r=8),
-            yaxis=axis_money,
-            xaxis=dict(tickfont=dict(size=12)),
+    with st.container(key="card_math"):
+        section("Formula (planning)", "every step uses the assumptions above")
+        rows = [
+            ("Phantom days a year", f"{v['pairs']:,.0f} pairs × 365 × {v['rate']:.2f}%", f"{out['phantom_days']:,.0f}"),
+            ("Episodes", f"phantom days ÷ {v['ep_len']:.1f} days", f"{out['episodes']:,.0f}"),
+            ("Caught early", f"episodes × {v['recall']:.1f}%", f"{out['caught']:,.0f}"),
+            ("Sales-days saved", f"caught × ({v['caught_len']:.1f} − {v['det_day']:.1f}) days",
+             f"{out['saved_days']:,.0f}"),
+            ("Est. margin protected",
+             f"sales-days × {v['units']:.2f} units × \u20b9{v['price']:,.0f} × {v['margin']:.0f}%",
+             money(out["gross"], cur)),
+            ("Checking cost",
+             f"{v['stores']:,.0f} stores × {k} checks × 365 × {v['minutes']:.1f} min × \u20b9{v['wage']:,.0f}/h",
+             money(out["cost"], cur)),
+            ("Potential net benefit", "est. margin − checking cost", money(out["net"], cur)),
+        ]
+        body = "".join(
+            f'<tr class="{"total" if i == len(rows) else ""}"><td class="n">{i}</td>'
+            f'<td><b>{html.escape(a)}</b></td><td class="f">{html.escape(b)}</td>'
+            f'<td class="v">{html.escape(c_)}</td></tr>' for i, (a, b, c_) in enumerate(rows, 1)
         )
-        st.plotly_chart(fig, width="stretch", config={"displayModeBar": False})
+        st.markdown(f'<table class="pg-calc">{body}</table>', unsafe_allow_html=True)
         st.caption(
-            f"Of {money(out['gross'], cur)} margin protected, checking takes "
-            f"**{money(out['cost'], cur)}** and **{money(out['net'], cur)}** remains as net saving."
+            "Verified shelf-count gaps appear only on tab **2. Verified impact**. "
+            "They are never added into this planning total."
         )
+
+with tab_verified:
+    st.caption(
+        "Only Physical Inspection rows with a **saved shelf or corrected count** contribute to ₹. "
+        "Missing counts are skipped (never treated as zero). Post-check sales signals below are separate — "
+        "not annualised and not mixed into the planning estimate."
+    )
+    audits = get_audit_store().latest_per_alert()
+    verified = summarize_verified_impact(audits, alerts)
+    if not verified.get("available"):
+        with st.container(key="card_verified_empty"):
+            section("No verified ₹ yet", verified.get("reason", ""))
+            c1, c2, c3 = st.columns(3)
+            kpi(c1, "Audits on file", f"{verified.get('n_audits', 0)}")
+            kpi(c2, "Confirmed outcomes", f"{verified.get('n_confirmed_outcome', 0)}",
+                "empty shelf / damaged — still need a count for ₹")
+            kpi(c3, "Follow-up open", f"{verified.get('follow_up_needed', 0)}")
+            st.info("Open **Physical Inspection**, choose an outcome, enter units on shelf (or corrected stock), "
+                    "and save. Then return here.")
+    else:
+        with st.container(key="card_verified"):
+            section("Verified gap from counted inspections", "system stock − counted units × price")
+            c1, c2, c3, c4 = st.columns(4)
+            kpi(c1, "Items with a count", f"{verified['n_with_count']}",
+                f"of {verified['n_audits']} latest audits")
+            kpi(c2, "Confirmed gap ₹", money(verified["confirmed_gap_total"], cur),
+                "sum of priced gaps · not annual", accent=True)
+            kpi(c3, "Confirmed outcomes", f"{verified['n_confirmed_outcome']}",
+                "phantom / damaged labels in log")
+            kpi(c4, "Follow-up still open", f"{verified['follow_up_needed']}")
+            frame = pd.DataFrame(verified["rows"])
+            show = [c for c in ("alert_date", "store_id", "sku_id", "product_name", "outcome",
+                                "action_taken", "follow_up_needed", "confirmed_gap") if c in frame.columns]
+            st.dataframe(
+                frame[show].rename(columns={"confirmed_gap": "Gap ₹", "follow_up_needed": "Follow-up"}),
+                hide_index=True, width="stretch",
+                column_config={"Gap ₹": st.column_config.NumberColumn(format="\u20b9%.0f")},
+            )
+            st.caption(verified["note"])
+
+    # Phase C4 — post-check sales signals (units only; never invented ₹ recovery).
     st.write("")
-    with st.container(key="card_sens"):
-        be_text = (f"break-even at {breakeven:.0f}% caught" if breakeven is not None and breakeven <= 100
-                   else "no break-even below 100%" if breakeven is not None else "")
-        section("If the detector catches fewer or more episodes", be_text)
-        grid = np.arange(0, 101, 5)
-        nets = [compute(v, g)["net"] for g in grid]
-        f2 = go.Figure()
-        f2.add_scatter(x=grid, y=[n / scale for n in nets], mode="lines", line=dict(color=COLORS["blue"], width=2.5),
-                       name="Net saving", fill="tozeroy", fillcolor="rgba(37,99,235,0.08)",
-                       text=[money(n, cur) for n in nets], hovertemplate="%{x}% caught<br>%{text}<extra></extra>")
-        marks = [40, 60, 80]
-        f2.add_scatter(x=marks, y=[compute(v, m)["net"] / scale for m in marks], mode="markers+text",
-                       text=[money(compute(v, m)["net"], cur) for m in marks],
-                       textposition=["top center", "bottom center", "top center"],
-                       marker=dict(size=9, color=COLORS["sky"]), name="40 / 60 / 80%", hoverinfo="skip")
-        f2.add_scatter(x=[v["recall"]], y=[out["net"] / scale], mode="markers", marker=dict(size=13, color=COLORS["blue"],
-                       line=dict(width=2, color="white")), name="Current input", text=[money(out["net"], cur)],
-                       hovertemplate="current: %{x:.1f}% caught<br>%{text}<extra></extra>")
-        f2.add_vline(x=v["recall"], line_dash="dot", line_color=COLORS["blue"], opacity=0.5)
-        f2.add_hline(y=0, line_color="#CBD5E1")
-        f2.update_layout(height=290, xaxis=dict(title="Episodes caught (%)", ticksuffix="%", range=[0, 100]),
-                         yaxis=axis_money, showlegend=False, margin=dict(t=28, b=4))
-        st.plotly_chart(f2, width="stretch", config={"displayModeBar": False})
+    with st.container(key="card_post_check"):
+        section(
+            "Post-check sales signals",
+            f"{POST_CHECK_DAYS}d after each audit · observed sales vs expected · not recovered ₹",
+        )
+        all_audits = get_audit_store().all()
+        if all_audits is None or len(all_audits) == 0:
+            st.info("No inspections yet — save a Physical Inspection to unlock post-check signals.")
+        else:
+            latest = get_audit_store().latest_per_alert()
+            post = load_post_check_metrics(latest, window_days=POST_CHECK_DAYS)
+            recur_frame = find_recurrences(all_audits, alerts, within_days=RECURRENCE_DAYS)
+            recur_keys = set(zip(recur_frame["store_id"], recur_frame["sku_id"])) if len(recur_frame) else set()
+            enriched = enrich_audit_outcomes(latest, post, recurred_keys=recur_keys)
+            signals = summarize_post_check_signals(enriched)
+            c1, c2, c3, c4 = st.columns(4)
+            kpi(c1, "Sales recovering?", f"{signals['n_recovering']}", "soft · ≥70% of expected on observed days")
+            kpi(c2, "Still quiet", f"{signals['n_quiet']}", "soft · <50% of expected")
+            kpi(c3, "Insufficient data", f"{signals['n_insufficient']}", "missing sales or tiny expected")
+            kpi(c4, "Recheck due", f"{signals['n_recheck']}",
+                f"follow-up flag or top-20 recurrence within {RECURRENCE_DAYS}d")
+            show = [c for c in ("alert_date", "store_id", "sku_id", "outcome", "label", "actual_units",
+                                "expected_units", "n_observed", "n_missing", "on_hand_end", "evidence")
+                    if c in enriched.columns]
+            st.dataframe(
+                enriched[show].rename(columns={
+                    "label": "Signal", "actual_units": "Sold (obs)", "expected_units": "Expected (obs)",
+                    "n_observed": "Obs days", "n_missing": "Missing days", "on_hand_end": "Stock end",
+                    "evidence": "Evidence",
+                }),
+                hide_index=True, width="stretch", height=280,
+            )
+            if len(recur_frame):
+                st.caption(
+                    f"Recurrence list ({len(recur_frame)}): confirmed phantom then back on top-20 within "
+                    f"{RECURRENCE_DAYS} days — count only, not a new detector."
+                )
+                st.dataframe(recur_frame, hide_index=True, width="stretch", height=160)
+            st.caption(signals["note"])
 
-st.write("")
-with st.container(key="card_math"):
-    section("How it is calculated", "every step uses the assumptions above")
-    rows = [
-        ("Phantom days a year", f"{v['pairs']:,.0f} pairs × 365 × {v['rate']:.2f}%", f"{out['phantom_days']:,.0f}"),
-        ("Episodes", f"phantom days ÷ {v['ep_len']:.1f} days", f"{out['episodes']:,.0f}"),
-        ("Caught early", f"episodes × {v['recall']:.1f}%", f"{out['caught']:,.0f}"),
-        ("Sales-days saved", f"caught × ({v['caught_len']:.1f} − {v['det_day']:.1f}) days", f"{out['saved_days']:,.0f}"),
-        ("Margin on sales saved", f"sales-days × {v['units']:.2f} units × \u20b9{v['price']:,.0f} × {v['margin']:.0f}%",
-         money(out["gross"], cur)),
-        ("Checking cost", f"{v['stores']:,.0f} stores × {k} checks × 365 × {v['minutes']:.1f} min × \u20b9{v['wage']:,.0f}/h",
-         money(out["cost"], cur)),
-        ("Net saving", "margin − checking cost", money(out["net"], cur)),
-    ]
-    body = "".join(f'<tr class="{"total" if i == len(rows) else ""}"><td class="n">{i}</td>'
-                   f'<td><b>{html.escape(a)}</b></td><td class="f">{html.escape(b)}</td>'
-                   f'<td class="v">{html.escape(c_)}</td></tr>' for i, (a, b, c_) in enumerate(rows, 1))
-    st.markdown(f'<table class="pg-calc">{body}</table>', unsafe_allow_html=True)
-    if measured and st.session_state["sv_preset"] != SLIDE_LABEL:
-        st.caption(f"With the measured inputs, sales-days saved per year match the benchmark's measured phantom days "
-                   f"after the first flag ({res['phantom_days_after_first_flag']:,} in the {test_days}-day test "
-                   f"period on {series:,} pairs), scaled to the chain size and a full year.")
-    st.caption("A confirmed gap from a shelf count is shown on Physical Inspection for that item only. "
-               "It is not added to this annual estimate.")
-
-footnote(meta, "Checking cost assumes every one of the daily check slots is used. Savings are estimates of margin "
-               "on sales that would otherwise be lost, not recovered or verified revenue. "
-               "'From this pipeline run' uses this dataset’s chain size and item values; "
-               "catch-rate fields stay brief assumptions until a labelled evaluation is available.")
+footnote(meta, "Planning tab: estimates of margin on sales that might be lost, not recovered revenue. "
+               "Verified tab: priced gaps from inspections with counts only, plus soft post-check sales signals. "
+               "Checking cost in planning assumes every daily check slot is used.")

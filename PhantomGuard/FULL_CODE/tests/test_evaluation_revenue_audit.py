@@ -4,9 +4,10 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from src.audit_service import OUTCOMES, AuditStore
+from src.audit_service import ACTIONS, OUTCOMES, AuditStore
 from src.evaluation import metrics_from_alerts
-from src.revenue_estimation import add_revenue_columns, dedupe_incidents, summarize
+from src.revenue_estimation import (add_revenue_columns, dedupe_incidents, summarize,
+                                    summarize_verified_impact)
 
 
 def _d(s):
@@ -96,15 +97,63 @@ def test_revenue_formula_and_incident_dedup():
 
 def test_audit_store_roundtrip(tmp_path):
     db = AuditStore(tmp_path / "a.db")
-    db.record(alert_date="2025-01-02", store_id="S1", sku_id="A", outcome=OUTCOMES[0], alert_rank=1, risk_score=90)
-    db.record(alert_date="2025-01-02", store_id="S1", sku_id="B", outcome=OUTCOMES[1])
+    db.record(alert_date="2025-01-02", store_id="S1", sku_id="A", outcome=OUTCOMES[0], alert_rank=1, risk_score=90,
+              action_taken=ACTIONS[1], follow_up_needed=True)
+    db.record(alert_date="2025-01-02", store_id="S1", sku_id="B", outcome=OUTCOMES[1], action_taken=ACTIONS[4])
     db.record(alert_date="2025-01-02", store_id="S1", sku_id="C", outcome="Could not inspect")
     db.record(alert_date="2025-01-02", store_id="S1", sku_id="B", outcome=OUTCOMES[0])   # correction
     s = db.summary()
     assert s["audits"] == 3 and s["inspected"] == 2 and s["confirmed"] == 2
     assert s["audit_precision"] == pytest.approx(1.0)
+    assert s["follow_up_needed"] == 1
+    latest = db.latest_per_alert()
+    assert latest.loc[latest["sku_id"] == "A", "action_taken"].iloc[0] == ACTIONS[1]
     out = pd.read_csv(db.export_training_labels(tmp_path / "labels.csv"))
     assert set(out["sku_id"]) == {"A", "B"} and out["is_phantom"].tolist() == [1, 1]
+
+
+def test_audit_store_migrates_old_db(tmp_path):
+    """Existing DBs without Phase-1 columns still open and accept new fields."""
+    import sqlite3
+    path = tmp_path / "old.db"
+    with sqlite3.connect(path) as con:
+        con.executescript(
+            "CREATE TABLE audits (id INTEGER PRIMARY KEY AUTOINCREMENT, created_at TEXT, alert_date TEXT, "
+            "store_id TEXT, sku_id TEXT, alert_rank INTEGER, risk_score REAL, detector TEXT, model_version TEXT, "
+            "outcome TEXT, units_found INTEGER, corrected_on_hand INTEGER, inspector TEXT, notes TEXT, "
+            "is_synthetic INTEGER NOT NULL DEFAULT 0);"
+        )
+        con.execute(
+            "INSERT INTO audits (created_at, alert_date, store_id, sku_id, outcome, is_synthetic) "
+            "VALUES ('2025-01-01T00:00:00','2025-01-01','S1','A',?,0)",
+            (OUTCOMES[0],),
+        )
+    db = AuditStore(path)
+    rid = db.record(alert_date="2025-01-02", store_id="S1", sku_id="B", outcome=OUTCOMES[1],
+                    action_taken=ACTIONS[0], follow_up_needed=False)
+    assert rid >= 1
+    assert "action_taken" in db.all().columns
+
+
+def test_verified_impact_requires_counts_and_never_invents_zero():
+    audits = pd.DataFrame({
+        "alert_date": ["2025-01-02", "2025-01-02", "2025-01-02"],
+        "store_id": ["S1", "S1", "S1"], "sku_id": ["A", "B", "C"],
+        "outcome": [OUTCOMES[0], OUTCOMES[0], OUTCOMES[1]],
+        "units_found": [2, None, 5], "corrected_on_hand": [None, None, None],
+        "follow_up_needed": [1, 0, 0], "action_taken": [ACTIONS[1], None, ACTIONS[4]],
+    })
+    alerts = pd.DataFrame({
+        "store_id": ["S1", "S1", "S1"], "sku_id": ["A", "B", "C"],
+        "on_hand": [10, 8, 5], "unit_price": [20.0, 50.0, 10.0],
+        "product_name": ["Aa", "Bb", "Cc"],
+    })
+    out = summarize_verified_impact(audits, alerts)
+    assert out["available"] is True
+    assert out["n_with_count"] == 2          # B skipped — no count
+    assert out["confirmed_gap_total"] == pytest.approx((10 - 2) * 20 + (5 - 5) * 10)
+    empty = summarize_verified_impact(pd.DataFrame(), alerts)
+    assert empty["available"] is False
 
 
 def test_audit_store_rejects_bad_input(tmp_path):
@@ -113,6 +162,8 @@ def test_audit_store_rejects_bad_input(tmp_path):
         db.record(alert_date="2025-01-02", store_id="S1", sku_id="A", outcome="made up")
     with pytest.raises(ValueError):
         db.record(alert_date="2025-01-02", store_id="S1", sku_id="A", outcome=OUTCOMES[0], units_found=-1)
+    with pytest.raises(ValueError):
+        db.record(alert_date="2025-01-02", store_id="S1", sku_id="A", outcome=OUTCOMES[0], action_taken="made up")
     # SQL-looking text is stored verbatim, not executed
     db.record(alert_date="2025-01-02", store_id="S1", sku_id="A'; DROP TABLE audits;--", outcome=OUTCOMES[0])
     assert len(db.all()) == 1

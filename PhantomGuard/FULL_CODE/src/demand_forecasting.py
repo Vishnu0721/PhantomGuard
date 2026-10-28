@@ -223,9 +223,12 @@ def fit_demand(p: pd.DataFrame, cfg: dict) -> dict:
             cap = int(cfg["demand"]["lgbm_max_train_rows"])
             if len(idx) > cap:
                 idx = np.sort(np.random.default_rng(0).choice(idx, cap, replace=False))
-            model = lgb.LGBMRegressor(objective="poisson", n_estimators=400, learning_rate=0.05, num_leaves=63,
-                                      min_child_samples=50, subsample=0.8, subsample_freq=1,
-                                      colsample_bytree=0.9, verbose=-1, random_state=0)
+            model = lgb.LGBMRegressor(
+                objective="poisson", n_estimators=400, learning_rate=0.05, num_leaves=63,
+                min_child_samples=50, subsample=0.8, subsample_freq=1,
+                colsample_bytree=0.9, verbose=-1, random_state=0,
+                deterministic=True, force_col_wise=True,
+            )
             model.fit(X.iloc[idx], y[idx], categorical_feature=["cat_code", "store_code"])
             mu_l = model.predict(X[val_rows])
             comparison["lightgbm"] = {"val_poisson_deviance": _poisson_deviance(y[val_rows], mu_l),

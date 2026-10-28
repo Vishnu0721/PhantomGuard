@@ -1,6 +1,11 @@
-"""Shared styling and small UI helpers (wIoT-style light theme with a dark variant)."""
+"""Shared styling and small UI helpers.
+
+Default look matches the PhantomGuard mockup: deep-navy sidebar, soft-grey canvas,
+white cards, brand blue accents. Content still follows Streamlit light/dark settings.
+"""
 from __future__ import annotations
 
+import base64
 import html
 import math
 from pathlib import Path
@@ -10,29 +15,51 @@ import plotly.graph_objects as go
 import plotly.io as pio
 import streamlit as st
 
-# wIoT portal palette (https://my.wiot.app/)
+# Mockup palette — navy rail + brand blue; detector bars match Model Evaluation mock.
 COLORS = {"blue": "#2563EB", "sky": "#93C5FD", "teal": "#0EA5E9", "amber": "#CA8A04", "red": "#B91C1C",
-          "green": "#10B981", "slate": "#94A3B8", "violet": "#4F46E5", "navy": "#1D4ED8"}
-DETECTOR_COLORS = {"rule": COLORS["slate"], "statistical": COLORS["teal"], "supervised": COLORS["violet"],
-                   "hybrid": COLORS["blue"], "random": "#CBD5E1"}
+          "green": "#10B981", "slate": "#94A3B8", "violet": "#7C3AED", "navy": "#0B1B33"}
+DETECTOR_COLORS = {"rule": "#94A3B8", "statistical": "#38BDF8", "supervised": "#22C55E",
+                   "hybrid": "#7C3AED", "random": "#CBD5E1"}
 ASSETS = Path(__file__).resolve().parent.parent / "assets"
 LOGO_PNG = ASSETS / "logo.png"
 LOGO_SVG = " ".join((ASSETS / "logo.svg").read_text(encoding="utf-8").split()) if (ASSETS / "logo.svg").exists() else ""
 
+
+@st.cache_data(show_spinner=False)
+def _logo_mark_html_cached(mtime: float) -> str:
+    """Sidebar brand mark — prefer PNG (transparent); fall back to inline SVG."""
+    if LOGO_PNG.exists():
+        b64 = base64.b64encode(LOGO_PNG.read_bytes()).decode("ascii")
+        return f'<img src="data:image/png;base64,{b64}" alt="PhantomGuard" width="36" height="36"/>'
+    return LOGO_SVG or "PG"
+
+
+def logo_mark_html() -> str:
+    mtime = LOGO_PNG.stat().st_mtime if LOGO_PNG.exists() else 0.0
+    return _logo_mark_html_cached(mtime)
+
 SEQ_BLUE = ["#EFF6FF", "#93C5FD", "#2563EB"]
 SEQ_RISK = ["#DBEAFE", "#F59E0B", "#B91C1C"]
 
+# Sidebar is always navy (mockup), even when the main canvas is light.
+SIDEBAR = {
+    "side_bg": "#0B1B33", "side_muted_bg": "#132844", "side_border": "#1E3A5F",
+    "side_text": "#E8EEF7", "side_muted": "#94A3B8", "side_active": "#2563EB",
+    "side_hover": "#132844",
+}
+
 PALETTES = {
+    # Soft pale-blue canvas + white cards (Model Evaluation reference look).
     "light": {"surface": "#FFFFFF", "muted": "#F1F5F9", "border": "#E2E8F0", "text": "#0F172A",
-              "text_muted": "#475569", "subtle": "#94A3B8", "brand": "#2563EB", "brand_soft": "#EFF6FF",
-              "brand_soft_strong": "#DBEAFE", "warn_soft": "#FEF9C3", "warn": "#A16207",
+              "text_muted": "#334155", "subtle": "#64748B", "brand": "#2563EB", "brand_soft": "#EFF6FF",
+              "brand_soft_strong": "#BFDBFE", "warn_soft": "#FEF9C3", "warn": "#A16207",
               "danger_soft": "#FEE2E2", "danger": "#B91C1C", "ok_soft": "#D1FAE5", "ok": "#047857",
-              "shadow": "0 1px 2px #0b18300d"},
+              "canvas": "#F0F5FA", "shadow": "0 1px 2px #0b183012, 0 4px 12px #0b18300a", **SIDEBAR},
     "dark": {"surface": "#111827", "muted": "#1F2937", "border": "#273244", "text": "#E5E7EB",
              "text_muted": "#9CA3AF", "subtle": "#6B7280", "brand": "#60A5FA", "brand_soft": "#172554",
              "brand_soft_strong": "#1E3A8A", "warn_soft": "#422006", "warn": "#FACC15",
              "danger_soft": "#450A0A", "danger": "#F87171", "ok_soft": "#064E3B", "ok": "#34D399",
-             "shadow": "none"},
+             "canvas": "#0B1220", "shadow": "none", **SIDEBAR},
 }
 
 CSS = """
@@ -66,20 +93,78 @@ h1, h2, h3, h4, .pg-title, .pg-sec .t, .pg-card .value, .pg-brand .n {
   .pg-kv {grid-template-columns:1fr !important;}
   .pg-title {font-size:1.25rem !important;}
 }
-[data-testid="stSidebar"] {border-right: 1px solid {border};}
+/* Soft-grey canvas (mockup); cards stay white via surface tokens */
+[data-testid="stAppViewContainer"] > .main,
+[data-testid="stAppViewContainer"] {background:{canvas};}
 [data-testid="stHeader"] {background: transparent;}
-div[class*="st-key-card"] {background:{surface}; border:1px solid {border}; border-radius:12px;
-                           box-shadow:{shadow}; padding:14px 16px 10px 16px;}
+/* Cards fill the column so left/right panels share one white surface on the grey canvas */
+[data-testid="stHorizontalBlock"] {align-items:stretch;}
+[data-testid="column"] > div:has(div[class*="st-key-card"]) {height:100%;}
+div[class*="st-key-card"] {background:{surface} !important; border:1px solid {border}; border-radius:12px;
+                           box-shadow:{shadow}; padding:16px 18px 16px 18px; height:100%;
+                           box-sizing:border-box; overflow:visible;}
 div[class*="st-key-filters"] {background:{surface}; border:1px solid {border}; border-radius:12px;
                               box-shadow:{shadow}; padding:10px 16px 2px 16px;}
-[data-testid="stSidebar"] [data-testid="stDateInput"] label p {font-weight:600;}
+/* Detail / right panes: same white cards as left; brand accent for hierarchy */
+div[class*="st-key-card_detail"], div[class*="st-key-card_form"], div[class*="st-key-so_detail"],
+div[class*="st-key-card_peers"], div[class*="st-key-card_alert"] {
+  border-left:3px solid {brand} !important;
+}
+div[class*="st-key-so_detail"] {padding:18px 18px 16px 18px !important;}
+div[class*="st-key-so_detail"] [data-testid="stVerticalBlock"] {gap:0.65rem !important;}
+div[class*="st-key-so_detail"] .stButton > button {margin-top:2px;}
+div[class*="st-key-so_list"] {padding:14px 14px 12px 14px !important;}
+
+/* Forms / radios / inputs inside cards — same surface, no grey-canvas bleed */
+div[class*="st-key-card"] [data-testid="stForm"] {background:transparent !important; border:none !important;
+                                                   padding:0 !important;}
+div[class*="st-key-card"] [data-testid="stVerticalBlock"] {gap:0.55rem;}
+div[class*="st-key-card"] [data-testid="stWidgetLabel"] p,
+div[class*="st-key-card"] label p {color:{text} !important; font-weight:600;}
+div[class*="st-key-card"] [role="radiogroup"] {gap:6px !important;}
+div[class*="st-key-card"] [role="radiogroup"] > label {
+  background:{muted}; border:1px solid {border}; border-radius:10px; padding:8px 12px !important;
+  margin:0 !important; transition:border-color .15s ease, background .15s ease;}
+div[class*="st-key-card"] [role="radiogroup"] > label:hover {border-color:{brand_soft_strong}; background:{brand_soft};}
+div[class*="st-key-card"] [data-testid="stCheckbox"] {
+  background:{muted}; border:1px solid {border}; border-radius:10px; padding:8px 12px;}
+div[class*="st-key-card"] [data-baseweb="select"] > div,
+div[class*="st-key-card"] [data-testid="stNumberInput"] input,
+div[class*="st-key-card"] [data-testid="stTextArea"] textarea {
+  background:{surface} !important; border-color:{border} !important; color:{text} !important;}
+div[class*="st-key-card"] [data-testid="stNumberInput"] {
+  background:{muted}; border:1px solid {border}; border-radius:10px; padding:6px 8px 8px;}
+div[class*="st-key-card"] .stButton > button[kind="primary"],
+div[class*="st-key-card"] [data-testid="stFormSubmitButton"] button {
+  margin-top:6px; border-radius:10px; font-weight:700;}
+
+/* Deep-navy sidebar — always, matching mockup */
+section[data-testid="stSidebar"],
+section[data-testid="stSidebar"] > div,
+[data-testid="stSidebarContent"],
+[data-testid="stSidebarUserContent"] {background:{side_bg} !important; color:{side_text};}
+[data-testid="stSidebar"] {border-right: 1px solid {side_border};}
+[data-testid="stSidebar"] [data-testid="stDateInput"] label p {font-weight:600; color:{side_text};}
+[data-testid="stSidebar"] hr {border-color:{side_border} !important; opacity:.7;}
+[data-testid="stSidebar"] [data-testid="stCaptionContainer"],
+[data-testid="stSidebar"] [data-testid="stCaptionContainer"] * {color:{side_muted} !important;}
+[data-testid="stSidebar"] [data-testid="stWidgetLabel"] p {color:{side_muted} !important;}
+[data-testid="stSidebar"] [data-testid="stPageLink-NavLink"] {
+  color:{side_text} !important; border-radius:10px; margin:2px 0; transition: background .15s ease;}
+[data-testid="stSidebar"] [data-testid="stPageLink-NavLink"]:hover {
+  background:{side_hover} !important; color:#fff !important;}
+[data-testid="stSidebar"] [data-testid="stPageLink-NavLink"][aria-current="page"],
+[data-testid="stSidebar"] [data-testid="stPageLink-NavLink"][aria-selected="true"] {
+  background:{side_active} !important; color:#fff !important; font-weight:600;}
+[data-testid="stSidebar"] [data-testid="stPageLink-NavLink"] [data-testid="stIconMaterial"] {
+  color:inherit !important;}
 .pg-brand {display:flex; align-items:center; gap:10px; margin: 2px 0 14px 0;}
-.pg-logo {width:34px; height:34px; flex:0 0 34px; display:flex; align-items:center; justify-content:center;}
-.pg-logo svg {width:34px; height:34px; display:block;}
-.pg-brand .n {font-family:"Plus Jakarta Sans","Inter",sans-serif; font-weight:800; font-size:1.05rem; color:{text};}
-.pg-brand .s {color:{subtle}; font-size:.74rem;}
-.pg-side {color:{text_muted}; font-size:.78rem; line-height:1.6;}
-.pg-side b {color:{text};}
+.pg-logo {width:36px; height:36px; flex:0 0 36px; display:flex; align-items:center; justify-content:center;}
+.pg-logo img, .pg-logo svg {width:36px; height:36px; display:block;}
+.pg-brand .n {font-family:"Plus Jakarta Sans","Inter",sans-serif; font-weight:800; font-size:1.05rem; color:#fff;}
+.pg-brand .s {color:{side_muted}; font-size:.74rem;}
+.pg-side {color:{side_muted}; font-size:.78rem; line-height:1.6;}
+.pg-side b {color:#fff;}
 
 /* page header */
 .pg-head {display:flex; justify-content:space-between; align-items:flex-end; gap:16px; flex-wrap:wrap;
@@ -87,11 +172,50 @@ div[class*="st-key-filters"] {background:{surface}; border:1px solid {border}; b
 .pg-eyebrow {color:{brand}; font-size:.68rem; font-weight:700; letter-spacing:.12em; text-transform:uppercase;}
 .pg-title {color:{text}; font-size:1.5rem; font-weight:800; line-height:1.15; margin:1px 0 2px 0;}
 .pg-sub {color:{text_muted}; font-size:.875rem; line-height:1.35;}
-.pg-chips {display:flex; gap:8px; flex-wrap:wrap;}
+.pg-chips {display:flex; gap:8px; flex-wrap:wrap; margin:0 0 12px 0;}
 .pg-chip {display:inline-flex; align-items:center; gap:6px; padding:4px 12px; border-radius:9999px;
           font-size:.78rem; font-weight:600; border:1px solid {border}; background:{surface}; color:{text_muted};}
 .pg-chip.brand {background:{brand_soft}; border-color:{brand_soft_strong}; color:{brand};}
 .pg-chip.warn {background:{warn_soft}; border-color:{warn}40; color:{warn};}
+.pg-chip.ok {background:{ok_soft}; border-color:{ok}40; color:{ok};}
+.pg-key {font-family:ui-monospace,"Cascadia Mono",Consolas,monospace; font-size:.78rem; color:{text_muted};
+         background:{muted}; border:1px solid {border}; border-radius:8px; padding:4px 8px; display:inline-block;
+         overflow-wrap:anywhere;}
+/* Close-the-loop strip (Phase A) */
+.pg-loop {background:{surface}; border:1px solid {border}; border-radius:12px; box-shadow:{shadow};
+          padding:12px 14px 10px; margin:0 0 14px 0;}
+.pg-loop .lab {color:{brand}; font-size:.68rem; font-weight:700; letter-spacing:.1em; text-transform:uppercase;
+               margin:0 0 8px 0;}
+.pg-loop .hint {color:{subtle}; font-size:.72rem; margin:6px 0 0 0; line-height:1.35;}
+.pg-loop-steps {display:grid; grid-template-columns:repeat(5, minmax(0, 1fr)); gap:8px;}
+.pg-loop-step {background:{muted}; border:1px solid {border}; border-radius:10px; padding:8px 10px; min-width:0;}
+.pg-loop-step .n {display:block; color:{text}; font-size:.78rem; font-weight:700; line-height:1.25;}
+.pg-loop-step .b {display:block; color:{text_muted}; font-size:.68rem; line-height:1.3; margin-top:2px;}
+.pg-loop-step.active {background:{brand_soft}; border-color:{brand}; box-shadow:inset 0 0 0 1px {brand}33;}
+.pg-loop-step.active .n {color:{brand};}
+.pg-loop-step.upcoming {opacity:.85;}
+.pg-loop-step.upcoming .n {color:{text_muted};}
+.pg-loop.compact .pg-loop-step .b {display:none;}
+.pg-loop.compact .hint {display:none;}
+@media (max-width: 900px) {
+  .pg-loop-steps {grid-template-columns:1fr 1fr !important;}
+}
+@media (max-width: 640px) {
+  .pg-loop-steps {grid-template-columns:1fr !important;}
+}
+.pg-action {background:{brand_soft}; border:1px solid {brand_soft_strong}; border-radius:12px;
+            padding:12px 16px; margin:0 0 12px 0; text-align:left;}
+.pg-action .lab {color:{brand}; font-size:.68rem; font-weight:700; letter-spacing:.1em;
+                 text-transform:uppercase; margin:0 0 4px 0; text-align:left;}
+.pg-action .body {color:{text}; font-size:.92rem; line-height:1.45; margin:0; font-weight:600; text-align:left;}
+.pg-brief {display:grid; grid-template-columns:1fr 1fr 1fr; gap:10px; margin:0 0 10px 0;}
+.pg-brief .cell {background:{muted}; border:1px solid {border}; border-radius:10px; padding:10px 12px;}
+.pg-brief .cell span {display:block; color:{subtle}; font-size:.68rem; font-weight:700;
+                      letter-spacing:.06em; text-transform:uppercase; margin-bottom:4px;}
+.pg-brief .cell b {color:{text}; font-size:.86rem; font-weight:600; line-height:1.35;}
+@media (max-width: 900px) {
+  .pg-brief {grid-template-columns:1fr !important;}
+}
 
 /* section titles inside cards */
 .pg-sec {display:flex; flex-direction:column; align-items:flex-start; gap:1px; min-height:38px; margin:0 0 8px 0;}
@@ -107,6 +231,7 @@ div[class*="st-key-filters"] {background:{surface}; border:1px solid {border}; b
 .pg-card .value {color:{text}; font-size:1.55rem; font-weight:800; line-height:1.1; font-variant-numeric:tabular-nums;}
 .pg-card .sub {color:{subtle}; font-size:.75rem; line-height:1.3; margin-top:auto; padding-top:6px; min-height:2.6em;}
 .pg-card.accent {border-top:3px solid {brand};}
+.pg-card.accent-ok {border-top:3px solid {ok}; background:linear-gradient(180deg, {ok_soft} 0%, {surface} 42%);}
 .pg-kpis {display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); background:{surface};
           border:1px solid {border}; border-radius:12px; box-shadow:{shadow}; margin:0 0 14px 0; overflow:hidden;}
 .pg-kpi {padding:14px 16px 12px; min-width:0; border-left:1px solid {border};}
@@ -135,7 +260,15 @@ div[class*="st-key-filters"] {background:{surface}; border:1px solid {border}; b
 .pg-item-title {font-family:"Plus Jakarta Sans","Inter",sans-serif; font-weight:800; font-size:1.05rem; color:{text};}
 .pg-item-meta {color:{text_muted}; font-size:.82rem; margin-top:2px;}
 .pg-kv {display:grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap:8px; margin:12px 0;}
-.pg-kv div {background:{muted}; border-radius:8px; padding:8px 10px; min-width:0;}
+.pg-kv div {background:{muted}; border:1px solid {border}; border-radius:8px; padding:8px 10px; min-width:0;}
+.pg-so-block.hint {color:{subtle}; font-size:.78rem; line-height:1.45; margin:6px 0 0 0;}
+.pg-det-row {display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:12px; margin:0 0 14px 0;}
+.pg-det {background:{surface}; border:1px solid {border}; border-radius:12px; box-shadow:{shadow};
+         padding:14px 16px; border-top:3px solid {brand};}
+.pg-det .n {font-size:.78rem; font-weight:700; color:{text_muted}; text-transform:capitalize;}
+.pg-det .v {font-size:1.55rem; font-weight:800; color:{text}; margin-top:4px; line-height:1.1;}
+.pg-det .s {font-size:.72rem; color:{subtle}; margin-top:4px;}
+@media (max-width: 900px) { .pg-det-row {grid-template-columns:1fr 1fr !important;} }
 .pg-kv span {display:block; color:{subtle}; font-size:.70rem; font-weight:600; text-transform:uppercase;
              overflow-wrap:anywhere;}
 .pg-kv b {display:block; color:{text}; font-size:.98rem; overflow-wrap:anywhere;}
@@ -171,8 +304,8 @@ div[class*="st-key-card_inputs"] [data-testid="stNumberInput"] input {text-align
 .pg-calc td.n {width:28px; color:{subtle}; font-weight:700;}
 .pg-calc td.f {color:{text_muted}; font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size:.8rem;}
 .pg-calc td.v {text-align:right; font-weight:700; white-space:nowrap;}
-.pg-calc tr.total td {border-bottom:none; background:{brand_soft}; color:{brand};}
-.pg-calc tr.total td.f {color:{brand};}
+.pg-calc tr.total td {border-bottom:none; background:{ok_soft}; color:{ok}; font-weight:700;}
+.pg-calc tr.total td.f {color:{ok};}
 
 /* motion: cards rise in once when mounted, lift slightly on hover */
 @keyframes pgRise {from {opacity:0; transform:translateY(8px);} to {opacity:1; transform:none;}}
@@ -192,11 +325,11 @@ div[class*="st-key-card"]:hover, .pg-card:hover {border-color:{brand_soft_strong
 }
 [data-testid="stAppDeployButton"] {display:none;}
 
-/* sidebar: a 68px icon rail that opens on hover and pushes the page aside, so nothing is hidden behind it */
+/* Sidebar: 68px icon rail → expands on hover (mockup colours stay navy). */
 @media (min-width: 768px) {
   section[data-testid="stSidebar"] {position:fixed !important; top:0; left:0; bottom:0; height:100vh !important;
       width:68px !important; min-width:68px !important; max-width:68px !important; transform:none !important;
-      margin-left:0 !important; z-index:999990; overflow:hidden; background:{surface};
+      margin-left:0 !important; z-index:999990; overflow:hidden; background:{side_bg} !important;
       transition: width .24s cubic-bezier(.4,0,.2,1), min-width .24s cubic-bezier(.4,0,.2,1),
                   max-width .24s cubic-bezier(.4,0,.2,1);}
   section[data-testid="stSidebar"]:hover, section[data-testid="stSidebar"]:has(input:focus),
@@ -211,8 +344,10 @@ div[class*="st-key-card"]:hover, .pg-card:hover {border-color:{brand_soft_strong
   section[data-testid="stSidebar"] > div:last-child,
   [data-testid="stSidebarCollapseButton"], [data-testid="stExpandSidebarButton"],
   [data-testid="stSidebarHeader"] {display:none !important;}
-  section[data-testid="stSidebar"] [data-testid="stSidebarContent"] {overflow-x:hidden; padding:0 !important;}
-  section[data-testid="stSidebar"] [data-testid="stSidebarUserContent"] {padding:18px 14px 40px 7px; width:264px;}
+  section[data-testid="stSidebar"] [data-testid="stSidebarContent"] {overflow-x:hidden; padding:0 !important;
+      background:{side_bg} !important;}
+  section[data-testid="stSidebar"] [data-testid="stSidebarUserContent"] {
+      padding:18px 14px 40px 7px; width:264px; background:{side_bg} !important;}
   section[data-testid="stSidebar"] [data-testid="stSidebarUserContent"] > div {padding:0 !important;}
   section[data-testid="stSidebar"] [data-testid="stPageLink-NavLink"] {white-space:nowrap; min-height:38px;
       display:flex; align-items:center; border-radius:10px; padding-left:9px;}
@@ -228,7 +363,8 @@ div[class*="st-key-card"]:hover, .pg-card:hover {border-color:{brand_soft_strong
       hr, [data-testid="stPageLink-NavLink"] > span:last-child, [data-testid="stCaptionContainer"]),
   body:has([data-baseweb="calendar"]) section[data-testid="stSidebar"] [data-testid="stDateInput"] {
       opacity:1; transition: opacity .18s ease .08s;}
-  section[data-testid="stMain"] {padding-left:68px; transition: padding-left .24s cubic-bezier(.4,0,.2,1);}
+  section[data-testid="stMain"] {padding-left:68px; transition: padding-left .24s cubic-bezier(.4,0,.2,1);
+      background:{canvas};}
   body:has(section[data-testid="stSidebar"]:hover) section[data-testid="stMain"],
   body:has(section[data-testid="stSidebar"] input:focus) section[data-testid="stMain"],
   body:has([data-baseweb="calendar"]) section[data-testid="stMain"] {padding-left:264px;}
@@ -242,7 +378,7 @@ REASON_TITLES = {
     "STOCK_FROZEN": "Stock not moving", "DELIVERY_THEN_SILENCE": "Stopped after delivery",
     "PROMO_NO_SALES": "Promo, no sales", "HOLIDAY_NO_SALES": "Holiday, no sales", "SLOW_MOVER": "Slow seller",
     "PEERS_ALSO_LOW": "Weak at all stores", "DECLINING_DEMAND": "Demand declining",
-    "STORE_WIDE_ZEROS": "Store-wide zeros",
+    "STORE_WIDE_ZEROS": "Store-wide zeros", "STORE_CLOSED_PAD": "Store quiet (pad)",
 }
 CAUSE_LABELS = {
     "receiving_error": "Delivery / receiving error", "theft_or_damage": "Theft or damage",
@@ -278,6 +414,98 @@ def section(title: str, caption: str = "") -> None:
                 f'<span class="c">{html.escape(caption)}</span></div>', unsafe_allow_html=True)
 
 
+def freshness_chips(info: dict) -> None:
+    """Business date + panel file mtime chips (Phase A2)."""
+    if not info:
+        return
+    chips = [
+        f'<span class="pg-chip brand">{html.escape(info.get("chip_business", ""))}</span>',
+        f'<span class="pg-chip">{html.escape(info.get("chip_panel", ""))}</span>',
+    ]
+    age = info.get("age_hours")
+    if age is not None:
+        if age < 36:
+            chips.append(f'<span class="pg-chip ok">File age ~{age:.0f} h</span>')
+        else:
+            chips.append(f'<span class="pg-chip warn">File age ~{age / 24:.1f} d</span>')
+    st.markdown(f'<div class="pg-chips">{"".join(chips)}</div>', unsafe_allow_html=True)
+
+
+def close_the_loop(
+    current: str | list[str] | tuple[str, ...] | None,
+    *,
+    note: str = "",
+    compact: bool = False,
+    in_expander: bool = False,
+) -> None:
+    """5-step ops strip. Overview uses compact/expander; Inspection keeps the full strip."""
+    from src.ops_loop import loop_step_states
+
+    steps = loop_step_states(current)
+    cells = []
+    for s in steps:
+        klass = "pg-loop-step"
+        if s["active"]:
+            klass += " active"
+        elif s["upcoming"]:
+            klass += " upcoming"
+        cells.append(
+            f'<div class="{klass}"><span class="n">{html.escape(str(s["title"]))}</span>'
+            f'<span class="b">{html.escape(str(s["blurb"]))}</span></div>')
+    hint = note.strip()
+    wrap = "pg-loop compact" if compact else "pg-loop"
+    body = (
+        f'<div class="{wrap}"><div class="lab">Close the loop</div>'
+        f'<div class="pg-loop-steps">{"".join(cells)}</div>'
+        + (f'<p class="hint">{html.escape(hint)}</p>' if hint and not compact else "")
+        + "</div>"
+    )
+    if in_expander:
+        with st.expander("Close the loop — where you are", expanded=False):
+            st.markdown(body, unsafe_allow_html=True)
+            if hint:
+                st.caption(hint)
+    else:
+        st.markdown(body, unsafe_allow_html=True)
+
+
+def alert_key_html(key: str, *, label: str = "Alert key") -> str:
+    return (f'<div class="pg-item-meta" style="margin-top:8px">{html.escape(label)}: '
+            f'<span class="pg-key">{html.escape(key)}</span></div>')
+
+
+def recent_check_chip_html(label: str) -> str:
+    """Soft duplicate note — does not remove the alert from the list."""
+    if not label:
+        return ""
+    return (f'<div style="margin-top:8px"><span class="pg-chip warn">{html.escape(label)}</span></div>')
+
+
+def status_chip_html(status: str) -> str:
+    if not status:
+        return ""
+    klass = "pg-chip"
+    if status == "Closed":
+        klass += " ok"
+    elif status == "Follow-up":
+        klass += " warn"
+    elif status == "Inspected":
+        klass += " brand"
+    return f'<span class="{klass}">{html.escape(status)}</span>'
+
+
+def verify_label_chip_html(label: str) -> str:
+    """Phase C soft outcome label — never reads as confirmed recovery."""
+    if not label:
+        return ""
+    klass = "pg-chip"
+    if label.startswith("Sales recovering"):
+        klass += " ok"
+    elif label in ("Still quiet", "Recheck due"):
+        klass += " warn"
+    return f'<span class="{klass}">{html.escape(label)}</span>'
+
+
 def footnote(meta: dict | None, *notes: str) -> None:
     parts = list(notes)
     if meta and meta.get("synthetic"):
@@ -311,8 +539,9 @@ def kpi_strip(items: list[tuple[str, str, str]]) -> None:
     st.markdown(f'<div class="pg-kpis">{"".join(cells)}</div>', unsafe_allow_html=True)
 
 
-def kpi(col, label: str, value: str, sub: str = "", accent: bool = False) -> None:
-    col.markdown(f'<div class="pg-card{" accent" if accent else ""}"><div class="label">{label}</div>'
+def kpi(col, label: str, value: str, sub: str = "", accent: bool = False, accent_ok: bool = False) -> None:
+    klass = " accent-ok" if accent_ok else (" accent" if accent else "")
+    col.markdown(f'<div class="pg-card{klass}"><div class="label">{label}</div>'
                  f'<div class="value">{value}</div><div class="sub">{sub}</div></div>', unsafe_allow_html=True)
 
 
@@ -358,11 +587,23 @@ def split_reasons(text) -> list[tuple[str, str]]:
     return out
 
 
+def _clip_reason_body(body: str, limit: int = 96) -> str:
+    b = (body or "").strip()
+    return (b[: limit - 1] + "…") if len(b) > limit else b
+
+
 def reasons_html(reasons, caveats="") -> str:
-    rows = [f'<div class="pg-why"><span class="pg-tag">{html.escape(t)}</span><span>{html.escape(b)}</span></div>'
-            for t, b in split_reasons(reasons)]
-    rows += [f'<div class="pg-why"><span class="pg-tag warn">{html.escape(t)}</span><span>{html.escape(b)}</span></div>'
-             for t, b in split_reasons(caveats)]
+    """Tag + short body — full blobs stay in expanders / raw fields."""
+    rows = [
+        f'<div class="pg-why"><span class="pg-tag">{html.escape(t)}</span>'
+        f'<span>{html.escape(_clip_reason_body(b))}</span></div>'
+        for t, b in split_reasons(reasons)
+    ]
+    rows += [
+        f'<div class="pg-why"><span class="pg-tag warn">{html.escape(t)}</span>'
+        f'<span>{html.escape(_clip_reason_body(b))}</span></div>'
+        for t, b in split_reasons(caveats)
+    ]
     return "".join(rows)
 
 

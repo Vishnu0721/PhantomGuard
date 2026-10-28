@@ -1,0 +1,18 @@
+{
+  "source": "official evaluate.py on data/raw/dev_truth.csv (public labels)",
+  "window": {"start": "2026-06-04", "end": "2026-09-02"},
+  "baseline_dev_p20_approx": 0.4,
+  "primary_score": 0.434615,
+  "ceiling_precision_at_20": 0.865596,
+  "primary_score_as_share_of_ceiling": 0.5021,
+  "row_recall": 0.444075,
+  "episode_recall": 0.248605,
+  "n_hits": 10283,
+  "n_positive_rows_in_truth": 23156,
+  "n_positive_episodes_in_truth": 2868,
+  "share_of_flags_on_delisted_decoys": 0.001185,
+  "n_store_days_scored": 1183,
+  "n_store_days_missing": 2,
+  "leakage_protocol": "Early stopping and class-weight selection use injection labels on the validation split only. Public labels never mark validation rows.",
+  "note": "Committed snapshot for the dashboard when runs/reports are absent. Prefer runs/*/reports/official_score_dev.json after score_dev_window.py."
+}

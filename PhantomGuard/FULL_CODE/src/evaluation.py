@@ -169,7 +169,8 @@ def random_baseline(sub: pd.DataFrame, truth: pd.DataFrame, k: int, seed: int = 
     rng = np.random.default_rng(seed)
     frame["score_random"] = np.where(frame["candidate"], rng.random(len(frame)), np.nan)
     frame["risk_random"] = 100.0 * frame["score_random"]
-    alerts = rank_top_k(frame, "random", k)
+    # Preferred-only pool: fill-to-K would mix routed-off rows into the random reference.
+    alerts = rank_top_k(frame, "random", k, fill_short_lists=False)
     shelf = frame["candidate"].fillna(False) & shelf_mask(frame)
     cands = frame.loc[shelf, keys + ["score_random"]].rename(columns={"score_random": "score"})
     m = metrics_from_alerts(alerts, truth, cands, k)
@@ -236,7 +237,8 @@ def cross_store_ablation(feats: pd.DataFrame, truth: pd.DataFrame, k: int, split
         return f
 
     def _precision(frame: pd.DataFrame) -> tuple[float, int]:
-        alerts = rank_top_k(frame, "statistical", k)
+        # Ablation compares routing on/off — do not pad short lists (that would undo removals).
+        alerts = rank_top_k(frame, "statistical", k, fill_short_lists=False)
         m = metrics_from_alerts(alerts, t, None, k)
         return m["precision_at_k_per_prediction_count"], int(m["alerts"])
 

@@ -7,9 +7,12 @@ import plotly.express as px
 import plotly.graph_objects as go
 import streamlit as st
 
-from components.data import get_audit_store, get_config, load_alerts, load_meta, load_store_master, pipeline_ready
-from components.ui import (COLORS, footnote, kpi, kpi_strip, money, no_data_message, pct, section,
-                           setup_page, store_labels)
+from components.data import (get_audit_store, get_config, load_alerts, load_meta,
+                             load_store_master, pipeline_ready)
+from components.ui import (COLORS, footnote, kpi, kpi_strip, money,
+                           no_data_message, pct, section, setup_page, store_labels)
+from src.alert_clarity import today_management_action
+from src.outcome_verify import RECURRENCE_DAYS, find_recurrences
 
 if not pipeline_ready():
     setup_page("Executive Overview")
@@ -20,10 +23,12 @@ meta, alerts, cfg = load_meta(), load_alerts(), get_config()
 cur, rev = cfg["revenue"]["currency"], cfg["revenue"]
 day = pd.Timestamp(st.session_state.get("pg_date", alerts["date"].max()))
 setup_page("Executive Overview",
-           "Each morning, every store gets a short shelf-check list. This page summarises that list for managers.",
+           "What needs attention today? One action for managers, then the supporting detail.",
            meta, day)
 today = alerts[alerts["date"] == day]
-audit = get_audit_store().summary()
+store_db = get_audit_store()
+audit = store_db.summary()
+recurs = find_recurrences(store_db.all(), alerts, within_days=RECURRENCE_DAYS, as_of=day)
 names = store_labels(alerts)
 k = int(meta["top_k"])
 
@@ -31,13 +36,22 @@ hours = len(today) * rev["inspection_minutes"] / 60
 kpi_strip([
     ("Shelf checks today", f"{len(today):,}", f"{today['store_id'].nunique()} stores · up to {k} each"),
     (f"At risk · {rev['forward_horizon_days']} days", money(today["recoverable_next_h"].sum(), cur),
-     f"estimate · {rev['recovery_rate']:.0%} recovery assumed"),
-    ("Urgent checks (rank 70+)", f"{int((today['risk_score'] >= 70).sum()):,}",
-     f"about {hours:.1f} h of shelf time"),
-    ("Audit precision", pct(audit["audit_precision"]) if audit["audit_precision"] is not None else "—",
-     f"{audit['confirmed']} confirmed of {audit['inspected']} inspected" if audit["inspected"]
-     else "no shelf counts saved yet"),
+     f"estimate on all alerts · {rev['recovery_rate']:.0%} recovery assumed · not confirmed hits"),
+    ("Urgent checks (rank score 70+)", f"{int((today['risk_score'] >= 70).sum()):,}",
+     f"rank scale 0–100, not a probability · ~{hours:.1f} h shelf time"),
+    ("Recurred after confirmed", f"{len(recurs):,}",
+     f"top-20 again within {RECURRENCE_DAYS}d of a confirmed phantom · not a new detector"
+     if len(recurs) else
+     f"no top-20 return within {RECURRENCE_DAYS}d after confirmed phantoms · audit P "
+     + (pct(audit["audit_precision"]) if audit["audit_precision"] is not None else "—")),
 ])
+
+action = today_management_action(today, names)
+st.markdown(
+    f'<div class="pg-action"><div class="lab">Today’s action</div>'
+    f'<p class="body">{html.escape(action)}</p></div>',
+    unsafe_allow_html=True,
+)
 
 left, right = st.columns([1.45, 1], gap="medium")
 with left, st.container(key="card_trend"):
@@ -47,12 +61,12 @@ with left, st.container(key="card_trend"):
                                        value=("recoverable_next_h", "sum")).reset_index()
     d0 = pd.Timestamp(daily["date"].min()) if len(daily) else day
     d1 = pd.Timestamp(daily["date"].max()) if len(daily) else day
+
     def _dlabel(ts: pd.Timestamp, with_year: bool = False) -> str:
         return f"{ts.day} {ts.strftime('%b %Y' if with_year else '%b')}"
 
     section("Urgent checks per day",
             f"Rank score 70+ · {_dlabel(d0)} – {_dlabel(d1, with_year=True)} (vs business date)")
-    # Single-axis chart: dual axis made hover hard to read (count vs ₹ on one tip).
     fig = go.Figure()
     fig.add_bar(
         x=daily["date"], y=daily["urgent"], name="Urgent checks",
@@ -70,7 +84,7 @@ with left, st.container(key="card_trend"):
     if len(daily):
         last7 = daily.tail(7)["value"].mean()
         st.caption(f"Estimated at-risk value (7-day average ending {_dlabel(d1)}): "
-                   f"**{money(last7, cur)}** · same recovery assumptions as the KPI above.")
+                   f"**{money(last7, cur)}** · assumptions only — not confirmed recovery.")
 
 with right, st.container(key="card_stores"):
     section("Stores today", "Grouped by state · estimated value at risk")
@@ -98,59 +112,58 @@ with right, st.container(key="card_stores"):
                 body_parts.append(
                     f"<tr><td>{html.escape(short)}</td><td class='n'>{int(r.high)}</td>"
                     f"<td class='n'>{money(r.value, cur)}</td></tr>")
-        # Scrollable so a long store list does not leave a gap under the chart.
         st.markdown(
             "<div class='pg-scroll'><table class='pg-mini'><thead><tr><th>Store</th>"
             f"<th class='n'>Urgent</th><th class='n'>At risk</th></tr></thead>"
             f"<tbody>{''.join(body_parts)}</tbody></table></div>",
             unsafe_allow_html=True)
-        st.caption(f"{len(today)} checks · {len(by_store)} stores · names and states from the store master")
+        st.caption(f"{len(today)} checks · {len(by_store)} stores · open Daily Priority Queue to work the list")
 
-a, b = st.columns(2, gap="medium")
-with a, st.container(key="card_category"):
-    section("Categories today", "From the product master in this dataset")
-    if not today.empty:
-        cat = (today.groupby("category").agg(alerts=("sku_id", "size"), value=("recoverable_next_h", "sum"))
-               .reset_index().sort_values("alerts"))
-        fig = px.bar(cat, x="alerts", y="category", orientation="h", text="alerts",
-                     color_discrete_sequence=[COLORS["blue"]],
-                     labels={"alerts": "Checks", "category": "", "value": "At risk (₹)"},
-                     hover_data={"value": ":,.0f"})
-        fig.update_traces(textposition="outside", cliponaxis=False, marker_line_width=0, width=0.62)
-        fig.update_layout(height=268, margin=dict(l=4, r=28, t=4, b=4),
-                          xaxis=dict(showgrid=False, visible=False, range=[0, float(cat["alerts"].max()) * 1.4]),
-                          yaxis=dict(tickfont=dict(size=12)))
-        st.plotly_chart(fig, width="stretch", config={"displayModeBar": False})
-        st.caption("Counts follow the category field on each flagged product in today's list.")
-with b, st.container(key="card_causes"):
-    section("Possible causes today", "Hints only — a shelf check confirms the cause")
-    if not today.empty:
-        col = "possible_cause_label" if "possible_cause_label" in today.columns else "possible_cause_code"
-        cause = today[col].value_counts().rename_axis("cause").reset_index(name="alerts")
-        total = int(cause["alerts"].sum())
-        cause["share"] = cause["alerts"] / total
-        cause["legend"] = cause.apply(
-            lambda r: f"{r['cause']}  ·  {int(r['alerts'])} ({100 * r['share']:.0f}%)", axis=1)
-        fig = px.pie(cause, names="legend", values="alerts", hole=0.66,
-                     color_discrete_sequence=[COLORS["blue"], COLORS["sky"], COLORS["amber"], COLORS["violet"],
-                                              COLORS["slate"], COLORS["teal"]])
-        fig.update_traces(textinfo="none", sort=True, marker=dict(line=dict(width=2, color="rgba(255,255,255,0.9)")),
-                          hovertemplate="%{label}<extra></extra>", domain=dict(x=[0, 0.48]))
-        fig.update_layout(height=268, margin=dict(l=0, r=0, t=4, b=4),
-                          legend=dict(orientation="v", x=0.52, y=0.5, yanchor="middle", font=dict(size=12)),
-                          annotations=[dict(text=f"<b>{total}</b><br>checks", showarrow=False,
-                                            font=dict(size=16), x=0.24, y=0.5, xref="paper", yref="paper",
-                                            xanchor="center")])
-        st.plotly_chart(fig, width="stretch", config={"displayModeBar": False})
-        st.caption("Shares are of today's check list. A hint is not a confirmed cause until someone checks the shelf.")
-        # Only for local synthetic generator runs that wrote cause_hint_check_SYNTHETIC.
-        hint = (meta.get("evaluation") or {}).get("cause_hint_check_SYNTHETIC") or {}
-        rec = hint.get("receiving_error_hint_rate_on_true_receiving_errors")
-        shrink = hint.get("receiving_error_hint_rate_on_true_shrinkage")
-        if meta.get("synthetic") and rec is not None and shrink is not None:
-            with st.expander("Synthetic accuracy of the receiving hint", expanded=False):
-                st.caption(f"On this synthetic run the receiving hint matched {rec:.0%} of true receiving errors "
-                           f"and {shrink:.0%} of true theft or shrinkage.")
+with st.expander("Today’s mix — categories and possible-cause hints", expanded=False):
+    a, b = st.columns(2, gap="medium")
+    with a, st.container(key="card_category"):
+        section("Categories today", "From the product master in this dataset")
+        if not today.empty:
+            cat = (today.groupby("category").agg(alerts=("sku_id", "size"), value=("recoverable_next_h", "sum"))
+                   .reset_index().sort_values("alerts"))
+            fig = px.bar(cat, x="alerts", y="category", orientation="h", text="alerts",
+                         color_discrete_sequence=[COLORS["blue"]],
+                         labels={"alerts": "Checks", "category": "", "value": "At risk (₹)"},
+                         hover_data={"value": ":,.0f"})
+            fig.update_traces(textposition="outside", cliponaxis=False, marker_line_width=0, width=0.62)
+            fig.update_layout(height=268, margin=dict(l=4, r=28, t=4, b=4),
+                              xaxis=dict(showgrid=False, visible=False, range=[0, float(cat["alerts"].max()) * 1.4]),
+                              yaxis=dict(tickfont=dict(size=12)))
+            st.plotly_chart(fig, width="stretch", config={"displayModeBar": False})
+            st.caption("Counts follow the category field on each flagged product in today's list.")
+    with b, st.container(key="card_causes"):
+        section("Possible causes today", "Hints only — a shelf check confirms the cause")
+        if not today.empty:
+            col = "possible_cause_label" if "possible_cause_label" in today.columns else "possible_cause_code"
+            cause = today[col].value_counts().rename_axis("cause").reset_index(name="alerts")
+            total = int(cause["alerts"].sum())
+            cause["share"] = cause["alerts"] / total
+            cause["legend"] = cause.apply(
+                lambda r: f"{r['cause']}  ·  {int(r['alerts'])} ({100 * r['share']:.0f}%)", axis=1)
+            fig = px.pie(cause, names="legend", values="alerts", hole=0.66,
+                         color_discrete_sequence=[COLORS["blue"], COLORS["sky"], COLORS["amber"], COLORS["violet"],
+                                                  COLORS["slate"], COLORS["teal"]])
+            fig.update_traces(textinfo="none", sort=True,
+                              marker=dict(line=dict(width=2, color="rgba(255,255,255,0.9)")),
+                              hovertemplate="%{label}<extra></extra>", domain=dict(x=[0, 0.48]))
+            fig.update_layout(height=268, margin=dict(l=0, r=0, t=4, b=4),
+                              legend=dict(orientation="v", x=0.52, y=0.5, yanchor="middle", font=dict(size=12)),
+                              annotations=[dict(text=f"<b>{total}</b><br>checks", showarrow=False,
+                                                font=dict(size=16), x=0.24, y=0.5, xref="paper", yref="paper",
+                                                xanchor="center")])
+            st.plotly_chart(fig, width="stretch", config={"displayModeBar": False})
+            st.caption("A hint is not a confirmed cause until someone checks the shelf.")
+            hint = (meta.get("evaluation") or {}).get("cause_hint_check_SYNTHETIC") or {}
+            rec = hint.get("receiving_error_hint_rate_on_true_receiving_errors")
+            shrink = hint.get("receiving_error_hint_rate_on_true_shrinkage")
+            if meta.get("synthetic") and rec is not None and shrink is not None:
+                st.caption(f"Synthetic receiving-hint check: matched {rec:.0%} of true receiving errors "
+                           f"and {shrink:.0%} of true theft/shrinkage.")
 
 ev = meta.get("evaluation", {})
 if ev.get("available"):
@@ -169,17 +182,23 @@ if ev.get("available"):
         rnd_p = rnd.get("precision_at_k_per_prediction_count")
         kpi(cols[2], f"Random Precision@{k}", pct(rnd_p) if rnd_p is not None else "—",
             "among shelf-check candidates")
-        kpi(cols[3], "Median delay", f"{res[prim]['detection_delay_median_days']:.0f} days",
-            f"rule {res['rule']['detection_delay_median_days']:.0f} days")
-        st.caption("A fixed number of zero-sales days is the weaker policy: a fast seller can be suspicious on "
-                   "day one, and a slow seller can be quiet for a week and still be normal. Random is the expected "
-                   "precision of picking shelf-check candidates at random. The ceiling is the best this list can reach.")
+        def _delay_days(det: str) -> str:
+            v = (res.get(det) or {}).get("detection_delay_median_days")
+            try:
+                if v is None or pd.isna(v):
+                    return "—"
+                return f"{float(v):.0f} days"
+            except (TypeError, ValueError):
+                return "—"
+
+        kpi(cols[3], "Median delay", _delay_days(prim), f"rule {_delay_days('rule')}")
+        st.caption("Random is the expected precision of picking shelf-check candidates at random. "
+                   "The ceiling is the best this list can reach. See Model Evaluation for the public-dev score.")
         ab = ev.get("cross_store_ablation") or {}
         if ab.get("available"):
             st.caption(f"Cross-store evidence, statistical detector: Precision@{k} "
                        f"{pct(ab['with_cross_store_precision_at_k'])} with it, "
                        f"{pct(ab['without_cross_store_precision_at_k'])} without it. {ab['finding']}")
-        st.write("")
 
 footnote(meta, "Revenue values are estimates from expected demand and configured assumptions, not measured or "
                "recovered revenue. Recorded stock does not prove shelf availability; the rank score is an "

@@ -1,10 +1,10 @@
-# Palette follows the wIoT portal (https://my.wiot.app/): slate-50 canvas, white surfaces,
-# slate borders, brand blue #2563eb. Users can switch to Streamlit's Dark theme from Settings.
+# PhantomGuard theme — soft pale-blue canvas + white cards (eval reference).
+# Users can still switch Streamlit Dark from Settings; sidebar stays navy.
 [theme]
 base = "light"
 primaryColor = "#2563EB"
-backgroundColor = "#F8FAFC"
-secondaryBackgroundColor = "#F1F5F9"
+backgroundColor = "#F0F5FA"
+secondaryBackgroundColor = "#FFFFFF"
 textColor = "#0F172A"
 linkColor = "#2563EB"
 borderColor = "#E2E8F0"
@@ -27,11 +27,11 @@ weight = "200 800"
 style = "normal"
 
 [theme.sidebar]
-backgroundColor = "#FFFFFF"
-secondaryBackgroundColor = "#EFF6FF"
-textColor = "#0F172A"
-primaryColor = "#2563EB"
-borderColor = "#E2E8F0"
+backgroundColor = "#0B1B33"
+secondaryBackgroundColor = "#132844"
+textColor = "#E8EEF7"
+primaryColor = "#3B82F6"
+borderColor = "#1E3A5F"
 
 [server]
 headless = true

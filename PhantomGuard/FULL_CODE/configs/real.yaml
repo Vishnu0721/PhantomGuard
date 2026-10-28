@@ -109,6 +109,9 @@ closure:
 ranking:
   top_k: 20
   primary_detector: hybrid
+  # Preferred list uses shelf routing; remaining slots filled from routed-off candidates so each
+  # store-day reaches 20 whenever enough eligible candidates exist (official scorer divides by 20).
+  fill_short_lists: true
 
 training:
   inject_series_fraction: 0.15
@@ -120,6 +123,9 @@ training:
   reliable_negative_max_surprise: 2.0
   class_weight: auto
   seed: 42
+  # After a full train, copy pickles into models/shipped/ for --inference-only jury reruns.
+  ship_models: true
+  inference_only: false
 
 evaluation:
   # Official evaluate.py uses hits / 20 per store-day.
@@ -134,7 +140,8 @@ evaluation:
     - "runs/official/reports/official_score_dev.json"
 
 export:
-  # Official submission columns (confidence 0..1, plain-English reason).
+  # Official submission columns. `confidence` is required by evaluate.py: we export risk_score/100
+  # (rank scale 0..1), NOT a calibrated P(phantom).
   path: outputs/submission/R1_predictions.csv
   columns:
     date: date

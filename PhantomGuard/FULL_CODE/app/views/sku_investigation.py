@@ -11,6 +11,7 @@ from components.data import (get_config, load_alerts, load_meta, load_peers, loa
                              product_master, sku_index)
 from components.ui import (COLORS, DETECTOR_COLORS, cause_label, footnote, kpi, money, no_data_message,
                            reasons_html, risk_badge, section, setup_page, store_labels)
+from src.alert_clarity import manager_brief
 
 
 def _plain_drivers(raw: str) -> str:
@@ -46,8 +47,7 @@ if not pipeline_ready():
 meta, alerts, cfg = load_meta(), load_alerts(), get_config()
 cur = cfg["revenue"]["currency"]
 day = pd.Timestamp(st.session_state.get("pg_date", alerts["date"].max()))
-setup_page("SKU Investigation", "Sales history, expected demand and recorded stock for one item in one store.",
-           meta, day)
+setup_page("SKU Investigation", "Sales vs stock for this item — summary first, chart second.", meta, day)
 idx = sku_index()
 names = store_labels(idx if "store_name" in idx.columns else alerts)
 
@@ -119,8 +119,22 @@ else:
         f"rank score {risk:.0f}" if pd.notna(risk) else "not eligible today")
 
 st.write("")
+# Manager strip — derived only from fields already on the alert / series row.
+brief_src = alert.iloc[0] if len(alert) else row
+brief = manager_brief(brief_src)
+with st.container(key="card_brief"):
+    section("Summary", "unconfirmed until a shelf check")
+    st.markdown(
+        f'<div class="pg-brief">'
+        f'<div class="cell"><span>What happened</span><b>{html.escape(brief["what_happened"])}</b></div>'
+        f'<div class="cell"><span>Suspected cause</span><b>{html.escape(brief["suspected_cause"])}</b></div>'
+        f'<div class="cell"><span>What to verify</span><b>{html.escape(brief["what_to_verify"])}</b></div>'
+        f'</div>',
+        unsafe_allow_html=True,
+    )
+
 with st.container(key="card_history"):
-    section("What happened to this item", "Read the left axis for sales. Read the right axis for stock.")
+    section("Sales vs stock", "blue sold · teal expected · orange stock (right axis)")
     fig = make_subplots(specs=[[{"secondary_y": True}]])
     if int(row["zero_streak"]) > 0 and pd.notna(row["streak_start_date"]):
         quiet_from = max(pd.Timestamp(row["streak_start_date"]), s["date"].min())
@@ -154,53 +168,36 @@ with st.container(key="card_history"):
     st.plotly_chart(fig, width="stretch", config={"displayModeBar": False})
     quiet = int(row["zero_streak"])
     if quiet > 0 and pd.notna(row["on_hand"]):
-        st.caption(f"The yellow band is the current silence: {quiet} days with no sales, while the system still "
-                   f"records {row['on_hand']:.0f} units. The blue bars are what actually sold. The teal line is "
-                   f"what this item usually sells. The orange dotted line is stock on the system, using the "
-                   f"right-hand scale. Recorded stock does not prove the units are on the shelf.")
-    else:
-        st.caption("Blue bars are units sold that day. The teal line is the sales we expected. The orange dotted "
-                   "line is stock on the system, using the right-hand scale. Recorded stock does not prove the "
-                   "units are on the shelf.")
+        st.caption(f"Yellow = {quiet}d no sale · system stock {row['on_hand']:.0f} (not proof it’s on shelf).")
 
 if len(alert):
     a = alert.iloc[0]
-    horizon = int(cfg["revenue"]["forward_horizon_days"])
-    rate = float(cfg["revenue"]["recovery_rate"])
-    daily = float(max(a.get("expected_units", 0) or 0, a.get("base_rate", 0) or 0))
-    st.caption(
-        f"Estimated at risk for the next {horizon} days = "
-        f"usual daily sales ({daily:.2f}) × {horizon} days × selling price "
-        f"({money(a.get('unit_price', 0), cur)}) × recovery share ({rate:.0%}) "
-        f"= {money(a['recoverable_next_h'], cur)}. "
-        f"This is not a forecast that the model “predicts risk.” It is the margin we may keep losing "
-        f"if the shelf stays empty."
-    )
+    st.caption(f"At risk (estimate): {money(a['recoverable_next_h'], cur)} over "
+               f"{int(cfg['revenue']['forward_horizon_days'])}d — not a model probability.")
 
 st.write("")
 left, right = st.columns([1.2, 1], gap="medium")
 with left, st.container(key="card_why"):
-    section("What the data noticed", "Signals that put this item on the check list")
+    section("Signals", "why it’s on the list")
     if len(alert):
         a = alert.iloc[0]
         st.markdown(reasons_html(a["reasons"], a["caveats"]), unsafe_allow_html=True)
-        st.markdown(f'<div class="pg-item-meta" style="margin-top:8px">Possible cause: <b>{html.escape(cause_label(a))}'
-                    f'</b> (unconfirmed)</div>', unsafe_allow_html=True)
+        st.caption(f"Cause hint: {cause_label(a)} (unconfirmed)")
         drivers = a.get("model_drivers")
         if isinstance(drivers, str) and drivers.strip():
-            plain = _plain_drivers(drivers)
-            if plain:
-                st.caption(f"The model also paid attention to: {plain}.")
-            with st.expander("Technical model weights", expanded=False):
+            with st.expander("Model weights", expanded=False):
+                plain = _plain_drivers(drivers)
+                if plain:
+                    st.caption(plain)
                 st.code(drivers, language=None)
     else:
-        st.caption("This item is not in today's check list for this store.")
+        st.caption("Not on today’s list for this store.")
 with right, st.container(key="card_peers"):
-    section("Same item across stores", "Last 7 days. Hover a bar for exact units. Dark blue is this store.")
+    section("Peers (7 days)", "dark bar = this store")
     peers = load_peers(sku)
     peers = peers[(peers["date"] <= day) & (peers["date"] > day - pd.Timedelta(days=7))]
     if peers.empty:
-        st.caption("No other store carries this item.")
+        st.caption("No peer stores.")
     else:
         g = peers.groupby("store_id").agg(sold=("units_sold", "sum"), expected=("expected_units", "sum")).reset_index()
         g["label"] = g["store_id"].map(lambda x: names.get(x, x).split(",")[0].split(" · ")[0])
@@ -209,57 +206,57 @@ with right, st.container(key="card_peers"):
         best = g.iloc[0]
         least = g.iloc[-1]
         f2 = go.Figure()
-        f2.add_bar(x=g["label"], y=g["expected"], name="Sales we expected", marker_color=COLORS["sky"],
-                   hovertemplate="<b>%{x}</b><br>Expected %{y:.0f} units<extra></extra>")
-        f2.add_bar(x=g["label"], y=g["sold"], name="Units actually sold",
+        f2.add_bar(x=g["label"], y=g["expected"], name="Expected", marker_color=COLORS["sky"],
+                   hovertemplate="<b>%{x}</b><br>Expected %{y:.0f}<extra></extra>")
+        f2.add_bar(x=g["label"], y=g["sold"], name="Sold",
                    marker_color=[COLORS["navy"] if sid == store else COLORS["blue"] for sid in g["store_id"]],
                    text=[f"{v:.0f}" for v in g["sold"]], textposition="outside", cliponaxis=False,
-                   hovertemplate="<b>%{x}</b><br>Sold %{y:.0f} units<extra></extra>")
+                   hovertemplate="<b>%{x}</b><br>Sold %{y:.0f}<extra></extra>")
         f2.update_layout(barmode="group", height=300, bargap=0.28,
-                         yaxis=dict(title="Units in 7 days", rangemode="tozero"),
+                         yaxis=dict(title="Units", rangemode="tozero"),
                          legend=dict(orientation="h", y=1.14, yanchor="bottom", x=0),
                          margin=dict(t=48, b=8))
         st.plotly_chart(f2, width="stretch",
-                        config={"displayModeBar": True, "displaylogo": False,
-                                "modeBarButtonsToRemove": ["lasso2d", "select2d"]})
+                        config={"displayModeBar": False, "displaylogo": False})
         sold_here = float(this["sold"].iloc[0]) if len(this) else 0.0
         if sold_here + 0.5 < float(best["sold"]) and float(best["sold"]) >= 1:
-            st.info(
-                f"**After a shelf check:** {best['label']} sold **{best['sold']:.0f}** units while "
-                f"{least['label']} sold **{least['sold']:.0f}**. If this store’s shelf is empty, restock here first. "
-                f"PhantomGuard never moves inventory by itself."
+            st.caption(
+                f"Peer gap: {best['label']} sold {best['sold']:.0f} · {least['label']} sold {least['sold']:.0f}. "
+                "Confirm shelves before any transfer."
             )
-            # Soft hand-off only: a draft message managers can send. No stock is written.
             if str(best["store_id"]) != str(store):
                 product = str(row.get("product_name", sku))
+                quiet_name = names.get(str(least["store_id"]), least["label"])
+                busy_name = names.get(str(best["store_id"]), best["label"])
                 draft = (
-                    f"Stock transfer request (draft — not executed by PhantomGuard)\n"
-                    f"Item: {product} ({sku})\n"
-                    f"From (quieter sales): {names.get(str(least['store_id']), least['label'])} "
-                    f"— sold {least['sold']:.0f} in 7 days\n"
-                    f"To (stronger sales): {names.get(str(best['store_id']), best['label'])} "
-                    f"— sold {best['sold']:.0f} in 7 days\n"
-                    f"Suggested next step: both managers confirm physical counts, then approve any move "
-                    f"in the store ops / WMS process.\n"
-                    f"Date: {day:%Y-%m-%d}"
+                    f"Subject: Stock check request — {product}\n\n"
+                    f"Hello,\n\n"
+                    f"Could you please confirm physical shelf and backroom counts for the item below?\n\n"
+                    f"Item: {product}\n"
+                    f"SKU: {sku}\n"
+                    f"As of: {day:%d %b %Y}\n\n"
+                    f"Last 7 days (panel sales):\n"
+                    f"  • {quiet_name}: {least['sold']:.0f} units sold\n"
+                    f"  • {busy_name}: {best['sold']:.0f} units sold\n\n"
+                    f"If the quieter store has sellable stock and the busier store needs shelf fill, "
+                    f"please coordinate any transfer through store ops / WMS after both managers "
+                    f"confirm counts.\n\n"
+                    f"Thank you.\n"
+                    f"— Prepared in PhantomGuard for discussion only (does not move stock)"
                 )
-                with st.expander("Draft a message to the other store manager", expanded=False):
-                    st.caption("This only prepares text you can copy. It does not change on-hand stock.")
-                    st.text_area("Request text", value=draft, height=150, key=f"xfer_draft_{store}_{sku}")
-                    if st.button("Save draft in this browser session", key=f"xfer_save_{store}_{sku}"):
+                with st.expander("Manager message (copy)", expanded=False):
+                    st.caption("Ready to paste into email or chat. PhantomGuard never transfers stock.")
+                    st.text_area("Message", value=draft, height=260, key=f"xfer_draft_{store}_{sku}")
+                    if st.button("Save draft in session", key=f"xfer_save_{store}_{sku}"):
                         bag = st.session_state.setdefault("pg_transfer_drafts", [])
                         bag.append({"date": day.strftime("%Y-%m-%d"), "sku_id": str(sku),
                                     "from_store": str(least["store_id"]), "to_store": str(best["store_id"]),
                                     "text": draft})
-                        st.success(f"Draft saved locally ({len(bag)} in this session). Still not a stock move.")
-        else:
-            st.caption("Hover the bars to compare stores. A quiet store with positive system stock is the "
-                       "shelf to check first.")
+                        st.success(f"Saved locally ({len(bag)}). Not a stock move.")
 
 st.write("")
 with st.container(key="card_risk"):
-    section("Was this item on the daily list?",
-            "Filled days = it was scored. Higher = closer to the top of that day’s checks.")
+    section("On the daily list?", "higher = closer to top of that day’s checks")
     prim = meta["primary_detector"]
     prim_col = f"risk_{prim}"
     f3 = go.Figure()

@@ -4,15 +4,17 @@ from __future__ import annotations
 
 import gc
 import pickle
+import shutil
 import time
 from datetime import datetime
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
 from .anomaly_detection import available_detectors, score_all
 from .cause_analysis import add_possible_cause, synthetic_cause_agreement
-from .config import Paths, label_path, load_config
+from .config import PROJECT_ROOT, Paths, label_path, load_config
 from .data_loader import dataset_is_synthetic, load_all, load_training_labels
 from .data_validation import validate, write_report
 from .evaluation import (comparison_table, cross_store_ablation, daily_precision, evaluate_detectors,
@@ -22,12 +24,14 @@ from .demand_forecasting import add_history, fit_demand
 from .feature_engineering import build_features
 from .injection import inject_episodes
 from .preprocessing import build_panel
-from .ranking import chain_supply_table, rank_top_k
+from .ranking import chain_supply_table, day_to_day_overlap, ensure_k_per_store_day, rank_top_k
 from .revenue_estimation import add_revenue_columns, summarize
 from .train_model import train_supervised
-from .utils import get_logger, write_json
+from .utils import get_logger, read_json, write_json
 
 log = get_logger()
+
+SHIPPED_MODELS = PROJECT_ROOT / "models" / "shipped"
 
 PANEL_COLS = ["date", "store_id", "store_name", "city", "state", "sku_id", "product_name", "brand", "category",
               "subcategory", "pack_size", "unit_price", "units_sold",
@@ -51,7 +55,8 @@ def choose_primary(cfg: dict, dev: dict, detectors: list[str]) -> str:
 def export_predictions(alerts: pd.DataFrame, cfg: dict, path) -> None:
     ex = cfg["export"]["columns"]
     frame = alerts.copy()
-    # Official evaluate.py wants confidence in [0, 1]; we store risk_score on 0-100.
+    # Official evaluate.py requires a column named confidence in [0, 1].
+    # This is a scaled rank score (risk/100), NOT a calibrated probability of phantom.
     if "confidence" in ex.values() and "confidence" not in frame.columns:
         if "risk_score" in frame.columns:
             frame["confidence"] = (pd.to_numeric(frame["risk_score"], errors="coerce") / 100.0).clip(0, 1)
@@ -71,11 +76,58 @@ def export_predictions(alerts: pd.DataFrame, cfg: dict, path) -> None:
     out.to_csv(path, index=False)
 
 
-def run(config_path=None, skip_supervised: bool = False) -> dict:
+def shipped_model_dir() -> Path:
+    return SHIPPED_MODELS
+
+
+def load_shipped_models() -> tuple[dict, object | None, dict]:
+    """Load demand_state + optional supervised model from FULL_CODE/models/shipped/."""
+    demand_path = SHIPPED_MODELS / "demand_state.pkl"
+    model_path = SHIPPED_MODELS / "supervised.pkl"
+    meta_path = SHIPPED_MODELS / "ship_meta.json"
+    if not demand_path.exists():
+        raise FileNotFoundError(
+            f"Shipped demand model missing: {demand_path}. Run a full train once, then "
+            f"`py -3.11 scripts/ship_models.py --config configs/real.yaml`."
+        )
+    with open(demand_path, "rb") as fh:
+        demand_state = pickle.load(fh)
+    model = None
+    if model_path.exists():
+        with open(model_path, "rb") as fh:
+            model = pickle.load(fh)
+    ship_meta = read_json(meta_path) if meta_path.exists() else {}
+    return demand_state, model, ship_meta
+
+
+def ship_models_from_run(paths: Paths, meta: dict) -> Path:
+    """Copy trained artifacts into the committed shipped/ folder for jury inference-only reruns."""
+    SHIPPED_MODELS.mkdir(parents=True, exist_ok=True)
+    for name in ("demand_state.pkl", "supervised.pkl"):
+        src = paths.models / name
+        if src.exists():
+            shutil.copy2(src, SHIPPED_MODELS / name)
+    ship_meta = {
+        "shipped_at": datetime.now().isoformat(timespec="seconds"),
+        "source_model_version": meta.get("model_version"),
+        "primary_detector": meta.get("primary_detector"),
+        "demand_choice": (meta.get("demand_model") or {}).get("choice"),
+        "supervised_status": (meta.get("supervised") or {}).get("status"),
+        "config": meta.get("config"),
+        "lightgbm_note": "Trained with deterministic=True and force_col_wise=True; pin lightgbm in requirements.txt.",
+    }
+    write_json(ship_meta, SHIPPED_MODELS / "ship_meta.json")
+    log.info("Shipped models -> %s", SHIPPED_MODELS)
+    return SHIPPED_MODELS
+
+
+def run(config_path=None, skip_supervised: bool = False, inference_only: bool = False) -> dict:
     t0 = time.time()
     cfg = load_config(config_path)
     paths = Paths.from_config(cfg).ensure()
     k = int(cfg["ranking"]["top_k"])
+    fill = bool(cfg["ranking"].get("fill_short_lists", True))
+    inference_only = inference_only or bool(cfg.get("training", {}).get("inference_only", False))
 
     tables = load_all(cfg)
     synthetic = dataset_is_synthetic(cfg, tables)
@@ -86,30 +138,42 @@ def run(config_path=None, skip_supervised: bool = False) -> dict:
     panel = build_panel(tables, cfg)
     del tables
 
-    log.info("Fitting demand models")
-    hist = add_history(panel.copy(), cfg)
-    demand_state = fit_demand(hist, cfg)
-    del hist
-    gc.collect()
-
-    # ---- supervised detector on injected episodes ----
-    # runs before the real feature panel is built so the two large frames are never in memory together
     model, model_info, dev = None, {"status": "skipped"}, {}
-    if not skip_supervised:
-        d0 = panel["date"].min() + pd.Timedelta(days=int(cfg["splits"]["warmup_days"]) + 7)
-        windows = {"train": (d0.strftime("%Y-%m-%d"), cfg["splits"]["train_end"]),
-                   "val": ((pd.Timestamp(cfg["splits"]["train_end"]) + pd.Timedelta(days=1)).strftime("%Y-%m-%d"),
-                           cfg["splits"]["val_end"])}
-        p_inj, episodes = inject_episodes(panel[panel["date"] <= pd.Timestamp(cfg["splits"]["val_end"])], cfg, windows)
-        inj_feats, _ = build_features(p_inj, cfg, demand_state)
-        inj_feats["inj_label"] = p_inj["inj_label"].to_numpy()
-        model, model_info = train_supervised(inj_feats, cfg, load_training_labels(cfg))
-        score_all(inj_feats, model)
-        dets = available_detectors(inj_feats)
-        dev = evaluate_detectors(inj_feats, injected_truth(inj_feats), dets, k, split="val", by_band=False)
-        episodes.to_csv(paths.reports / "injected_episodes.csv", index=False)
-        del inj_feats, p_inj
+    ship_meta: dict = {}
+    if inference_only:
+        log.info("Inference-only: loading shipped models from %s", SHIPPED_MODELS)
+        demand_state, model, ship_meta = load_shipped_models()
+        model_info = {
+            "status": "loaded_shipped",
+            "ship_meta": ship_meta,
+            "leakage_protocol": "N/A (inference only; no retrain)",
+        }
+        if model is None and not skip_supervised:
+            log.warning("No supervised.pkl in shipped/; continuing without supervised/hybrid")
+    else:
+        log.info("Fitting demand models")
+        hist = add_history(panel.copy(), cfg)
+        demand_state = fit_demand(hist, cfg)
+        del hist
         gc.collect()
+
+        # ---- supervised detector on injected episodes ----
+        # runs before the real feature panel is built so the two large frames are never in memory together
+        if not skip_supervised:
+            d0 = panel["date"].min() + pd.Timedelta(days=int(cfg["splits"]["warmup_days"]) + 7)
+            windows = {"train": (d0.strftime("%Y-%m-%d"), cfg["splits"]["train_end"]),
+                       "val": ((pd.Timestamp(cfg["splits"]["train_end"]) + pd.Timedelta(days=1)).strftime("%Y-%m-%d"),
+                               cfg["splits"]["val_end"])}
+            p_inj, episodes = inject_episodes(panel[panel["date"] <= pd.Timestamp(cfg["splits"]["val_end"])], cfg, windows)
+            inj_feats, _ = build_features(p_inj, cfg, demand_state)
+            inj_feats["inj_label"] = p_inj["inj_label"].to_numpy()
+            model, model_info = train_supervised(inj_feats, cfg, load_training_labels(cfg))
+            score_all(inj_feats, model)
+            dets = available_detectors(inj_feats)
+            dev = evaluate_detectors(inj_feats, injected_truth(inj_feats), dets, k, split="val", by_band=False)
+            episodes.to_csv(paths.reports / "injected_episodes.csv", index=False)
+            del inj_feats, p_inj
+            gc.collect()
 
     # ---- score the real (un-injected) panel ----
     log.info("Building features")
@@ -118,12 +182,27 @@ def run(config_path=None, skip_supervised: bool = False) -> dict:
     gc.collect()
     score_all(feats, model)
     detectors = available_detectors(feats)
-    primary = choose_primary(cfg, dev, detectors)
-    log.info("Detectors: %s | primary: %s", detectors, primary)
+    if inference_only and ship_meta.get("primary_detector") in detectors:
+        primary = ship_meta["primary_detector"]
+    else:
+        primary = choose_primary(cfg, dev, detectors)
+    log.info("Detectors: %s | primary: %s | fill_short_lists=%s | inference_only=%s",
+             detectors, primary, fill, inference_only)
 
     version = datetime.now().strftime("pg-%Y%m%d-%H%M%S")
+    if inference_only and ship_meta.get("source_model_version"):
+        version = f"{ship_meta['source_model_version']}-infer-{datetime.now().strftime('%Y%m%d')}"
     extra = ["risk_rule", "risk_statistical"] + [c for c in ("risk_supervised", "risk_hybrid") if c in feats.columns]
-    alerts = rank_top_k(feats, primary, k, extra_cols=extra)
+    alerts = rank_top_k(feats, primary, k, extra_cols=extra, fill_short_lists=fill)
+    # Cover store-days with zero candidates (full closures) so the export hits 25×N×20.
+    split_dates = {
+        "train": feats.loc[feats["split"] == "train", "date"].unique(),
+        "val": feats.loc[feats["split"] == "val", "date"].unique(),
+        "test": feats.loc[feats["split"] == "test", "date"].unique(),
+    }
+    all_stores = feats["store_id"].astype(str).unique()
+    cover_dates = np.concatenate([split_dates["val"], split_dates["test"]]) if len(split_dates["val"]) else split_dates["test"]
+    alerts = ensure_k_per_store_day(alerts, feats, primary, k, cover_dates, all_stores)
     alerts = add_reason_codes(alerts)
     alerts = add_possible_cause(alerts)
     alerts = add_revenue_columns(alerts, cfg)
@@ -141,12 +220,13 @@ def run(config_path=None, skip_supervised: bool = False) -> dict:
 
     # all-detector top-K for comparison pages and per-detector prediction files
     for det in detectors:
-        a = alerts if det == primary else rank_top_k(feats, det, k)
+        a = alerts if det == primary else rank_top_k(feats, det, k, fill_short_lists=fill)
         export_predictions(a[a["split"] == "test"], cfg, paths.predictions / f"test_top{k}_{det}.csv")
     test_alerts = alerts[alerts["split"] == "test"]
     export_path = paths.root / cfg["export"]["path"]
     export_predictions(test_alerts, cfg, export_path)
     test_alerts.head(200).to_csv(paths.outputs / "daily_alerts_example.csv", index=False)
+    list_behavior = day_to_day_overlap(test_alerts if len(test_alerts) else alerts)
 
     # ---- evaluation with hidden labels (after predictions are fixed) ----
     evaluation = {"available": False}
@@ -173,25 +253,31 @@ def run(config_path=None, skip_supervised: bool = False) -> dict:
     keep = [c for c in PANEL_COLS + [f"score_{d}" for d in detectors] + [f"risk_{d}" for d in detectors]
             if c in feats.columns]
     feats[keep].to_parquet(paths.scored_panel, index=False)
-    with open(paths.models / "demand_state.pkl", "wb") as fh:
-        pickle.dump(demand_state, fh)
-    if model is not None:
-        with open(paths.models / "supervised.pkl", "wb") as fh:
-            pickle.dump(model, fh)
+    if not inference_only:
+        with open(paths.models / "demand_state.pkl", "wb") as fh:
+            pickle.dump(demand_state, fh)
+        if model is not None:
+            with open(paths.models / "supervised.pkl", "wb") as fh:
+                pickle.dump(model, fh)
 
     meta = {
         "model_version": version, "created_at": datetime.now().isoformat(timespec="seconds"),
         "config": cfg["_path"], "dataset": cfg["dataset"]["name"], "synthetic": synthetic,
         "top_k": k, "primary_detector": primary, "detectors": detectors,
+        "fill_short_lists": fill, "inference_only": inference_only,
         "splits": cfg["splits"], "precision_mode": cfg["evaluation"]["precision_mode"],
-        "demand_model": {"choice": demand_state["choice"], "comparison": demand_state["comparison"],
+        "demand_model": {"choice": demand_state["choice"], "comparison": demand_state.get("comparison", {}),
                          "dispersion": demand_state["dispersion"]},
         "supervised": model_info, "dev_validation_injected": dev, "evaluation": evaluation, "revenue": revenue,
+        "list_behavior_test_window": list_behavior,
+        "confidence_definition": "CSV column confidence = risk_score/100 (rank scale), not a calibrated probability",
         "data_summary": report["summary"], "runtime_seconds": round(time.time() - t0, 1),
     }
     write_json(meta, paths.metadata)
     write_json(evaluation, paths.reports / "evaluation.json")
     _write_evaluation_md(meta, paths, k)
+    if (not inference_only) and bool(cfg.get("training", {}).get("ship_models", True)):
+        ship_models_from_run(paths, meta)
     log.info("Pipeline finished in %.1fs. Primary detector: %s", time.time() - t0, primary)
     return meta
 
@@ -274,6 +360,10 @@ def _write_evaluation_md(meta: dict, paths: Paths, k: int) -> None:
                   "`outputs/submission/predictions_for_evaluator.csv`.", ""]
     rv = meta["revenue"]["test_period"]
     lines += ["## Revenue-at-risk estimate (test period, primary detector)", "",
+              "> **Not measured savings.** Figures multiply assumptions across **all alerts**, not confirmed "
+              "hits. At ~0.40 baseline precision, roughly half the alerts may be misses; the recovery rate "
+              "is an operational assumption, not an audit result.",
+              "",
               f"- Unique incidents flagged: {rv['unique_incidents']:,} from {rv['alerts']:,} alerts",
               f"- Estimated value missed to date: {rv['currency']} {rv['estimated_value_missed_to_date']:,.0f}",
               f"- Estimated recoverable over next {rv['assumptions']['forward_horizon_days']} days "
@@ -282,4 +372,15 @@ def _write_evaluation_md(meta: dict, paths: Paths, k: int) -> None:
               f"- Inspection effort: {rv['inspection_hours']:,.0f} staff-hours "
               f"({rv['currency']} {rv['inspection_cost_total']:,.0f})",
               f"- {rv['note']}", ""]
+    lb = meta.get("list_behavior_test_window") or {}
+    if lb.get("available"):
+        lines += ["## Day-to-day list behaviour (test window)", "",
+                  f"- Consecutive store-day pairs: {lb['n_consecutive_store_day_pairs']:,}",
+                  f"- Mean Jaccard overlap with previous day: {lb['mean_jaccard_overlap']:.1%}",
+                  f"- Mean share of SKUs new vs previous day: {lb['mean_share_new_skus']:.1%}",
+                  f"- {lb['note']}", ""]
+    lines += ["## Confidence column", "",
+              meta.get("confidence_definition",
+                       "CSV `confidence` is a scaled rank score for evaluate.py, not a probability."),
+              ""]
     (paths.reports / "evaluation.md").write_text("\n".join(lines), encoding="utf-8")

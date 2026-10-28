@@ -18,6 +18,11 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--config", default=None)
     ap.add_argument("--skip-supervised", action="store_true")
+    ap.add_argument(
+        "--inference-only",
+        action="store_true",
+        help="Skip training; load FULL_CODE/models/shipped/ (fast jury as-of rerun).",
+    )
     args = ap.parse_args()
     # Soft RAM reminder for the official ~8M-row pack (does not stop the run).
     try:
@@ -28,9 +33,13 @@ def main() -> None:
             print("WARNING: low free memory — the official pipeline may become very slow or fail.")
     except Exception:
         print("Tip: close Streamlit before the official pipeline; plan for ~10+ GB free RAM.")
-    meta = run(args.config, skip_supervised=args.skip_supervised)
-    print(f"\nPrimary detector: {meta['primary_detector']}  |  synthetic data: {meta['synthetic']}")
+    meta = run(args.config, skip_supervised=args.skip_supervised, inference_only=args.inference_only)
+    print(f"\nPrimary detector: {meta['primary_detector']}  |  synthetic data: {meta['synthetic']}  |  "
+          f"inference_only: {meta.get('inference_only')}")
     print("Reports: reports/evaluation.md, reports/data_validation.md")
+    if not meta.get("inference_only"):
+        print("Shipped models (if enabled): FULL_CODE/models/shipped/")
+        print("Next: py -3.11 scripts/score_dev_window.py --config configs/real.yaml")
 
 
 if __name__ == "__main__":

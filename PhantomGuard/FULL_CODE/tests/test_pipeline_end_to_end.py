@@ -42,7 +42,7 @@ def test_export_matches_configured_format(tiny_cfg, run_meta):
 
 def test_alerts_have_reasons_and_revenue(tiny_cfg, run_meta):
     a = pd.read_parquet(Paths.from_config(tiny_cfg).processed / "alerts.parquet")
-    assert a["reasons"].str.contains("ZERO_STREAK").all()
+    assert a["reasons"].str.contains("ZERO_STREAK|STORE_CLOSED_PAD", regex=True).all()
     assert (a["recoverable_next_h"] >= 0).all()
     assert a["possible_cause_code"].notna().all()
     assert (a["is_synthetic"] == 1).all()

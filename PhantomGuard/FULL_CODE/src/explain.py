@@ -83,6 +83,14 @@ def add_reason_codes(alerts: pd.DataFrame) -> pd.DataFrame:
     alerts["reasons"] = [" | ".join(w) for w, _ in out]
     alerts["caveats"] = [" | ".join(c) for _, c in out]
     alerts["reason_codes"] = [",".join(x.split(":")[0] for x in w + c) for w, c in out]
+    if "list_tier" in alerts.columns:
+        pad = alerts["list_tier"].astype(str).eq("closure_pad")
+        if pad.any():
+            alerts.loc[pad, "reasons"] = (
+                "STORE_CLOSED_PAD: store-wide silence that day; slot filled only for the 20-check budget"
+            )
+            alerts.loc[pad, "caveats"] = "NOT_A_LOCAL_SHELF_SIGNAL"
+            alerts.loc[pad, "reason_codes"] = "STORE_CLOSED_PAD"
     return alerts
 
 
