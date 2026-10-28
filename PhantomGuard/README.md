@@ -1,43 +1,92 @@
-# PhantomGuard — R1 Phantom Stock-Out Detector
+# PhantomGuard — R1: Phantom Stock-Out Detector
 
-TalentAP Mega Hackathon 2026 · Retail. Ranks up to **20 shelf checks per store per day** where the system shows stock but sales have gone quiet (phantom stock-out / misplaced risk).
+TalentAP Mega Hackathon 2026 · Retail.
+
+PhantomGuard finds **phantom stock-outs**: the system still shows stock on hand, but the shelf is empty (lost, stolen, damaged, mis-received or misplaced). Sales go quiet and replenishment never fires. Every morning the system ranks, **per store**, up to **20 SKUs** worth a physical check — with a rank score, plain-English reasons, a possible-cause hint and an estimated value at risk.
+
+---
 
 ## What it does
 
-- **Who uses it:** store managers and floor inspectors.
-- **What they see:** a Streamlit dashboard with a daily priority list, SKU charts, inspection log, model comparison and a savings estimate.
-- **What they submit:** `submission/R1_predictions.csv` for the official test window (2026-09-03 → 2026-09-30).
+| Audience | What they get |
+|---|---|
+| Store manager | A short daily shelf-check list (≤ 20), not a full inventory dump |
+| Floor inspector | Sales-vs-stock chart, peer comparison, optional count entry and audit log |
+| Judges / organisers | `submission/R1_predictions.csv` for 2026-09-03 → 2026-09-30, scored by official `evaluate.py` |
+
+**Primary metric (official):** mean precision@20 per store-day (`hits / 20`). Positive truth types: `phantom`, `misplaced`. `delisted` is a decoy (not a hit).
+
+---
 
 ## How to run
 
-Needs **Python 3.11**. On Windows, plain `python` may be 3.12 — use `py -3.11`.
+**Requirements:** Python **3.11** (tested). On Windows, plain `python` is often 3.12 without packages — always use `py -3.11`.
+
+### 1. Open the code folder
 
 ```powershell
 cd D:\R1\PhantomGuard\FULL_CODE
-py -3.11 -m pip install -r requirements.txt
 ```
 
-Put the TalentAP pack files in `FULL_CODE/data/raw/` (never edit them). Then:
+### 2. Install dependencies (first time)
 
 ```powershell
-# Close other heavy apps first — plan for ~10+ GB free RAM
+py -3.11 -m pip install -r requirements.txt
+py -3.11 -c "import numpy, pandas, streamlit; print('ok')"
+```
+
+Pinned versions are in `FULL_CODE/requirements.txt`.
+
+### 3. Place the official TalentAP data
+
+Copy the pack’s `data/*` files into `FULL_CODE/data/raw/` (**never edit them**). You need at least:
+
+- `daily_sales_inventory.parquet`
+- `store_master.csv`, `sku_master.csv`
+- `promotion_calendar.csv`, `holiday_calendar.csv`
+- `dev_truth.csv`, `dev_labels.csv` (public labels)
+
+Also keep official `evaluate.py` at `FULL_CODE/evaluate.py` (unchanged).
+
+### 4. Run the pipeline
+
+Close Streamlit and other heavy apps first. Plan for roughly **10+ GB free RAM** (≈ 8M panel rows).
+
+```powershell
 py -3.11 scripts/validate_data.py --config configs/real.yaml
 py -3.11 scripts/run_pipeline.py --config configs/real.yaml
 ```
 
-Refresh the committed submission file (repo root):
+Outputs land under `FULL_CODE/runs/official/` (gitignored).
+
+Refresh the zip-root submission file:
 
 ```powershell
 Copy-Item runs\official\outputs\submission\R1_predictions.csv ..\submission\R1_predictions.csv -Force
 ```
 
-Dashboard:
+### 5. Open the dashboard
 
 ```powershell
 py -3.11 -m streamlit run app/dashboard.py
 ```
 
-Environment variables: see `FULL_CODE/.env.example` (copy to `FULL_CODE/.env`).
+Opens at <http://localhost:8501>. If the port is busy:
+
+```powershell
+py -3.11 -m streamlit run app/dashboard.py --server.port 8502
+```
+
+### Environment variables
+
+Copy `FULL_CODE/.env.example` → `FULL_CODE/.env` (never commit `.env`):
+
+| Variable | Purpose |
+|---|---|
+| `PHANTOMGUARD_CONFIG` | Default `configs/real.yaml` |
+| `PHANTOMGUARD_INSPECTOR_PIN` | Optional PIN on Physical Inspection (demo gate only) |
+
+---
 
 ## How to run the tests
 
@@ -46,58 +95,140 @@ cd D:\R1\PhantomGuard\FULL_CODE
 py -3.11 -m pytest -q
 ```
 
+Tests build a **tiny temporary** synthetic set in a temp folder. They do **not** read `data/raw/` or the official pack.
+
+---
+
 ## Architecture
 
 ```
-README.md / .gitignore / LICENSE / submission/     ← zip root (TalentAP layout)
-FULL_CODE/
-  app/           Streamlit UI (views + components)
-  src/           Core pipeline: load → panel → demand → features → score → rank → export
-  scripts/       CLI entry points (validate, run_pipeline, export, official evaluator)
-  configs/       real.yaml (official pack), synthetic*.yaml (tests only)
-  db/schema.sql  SQLite table definitions (audit + optional users)
-  tests/         pytest suite (tiny temp data; does not use data/raw)
-  evaluate.py    Official TalentAP scorer (unchanged)
-  data/raw/      Pack files on your machine (gitignored)
-  runs/official/ Pipeline outputs (gitignored)
+PhantomGuard/                          ← zip root (TalentAP layout)
+├── README.md
+├── .gitignore
+├── LICENSE
+├── submission/
+│   └── R1_predictions.csv             ← commit this
+└── FULL_CODE/                         ← all application code
+    ├── app/                           Streamlit UI (6 pages)
+    ├── src/                           Offline ML / data pipeline
+    ├── scripts/                       CLI entry points
+    ├── configs/real.yaml              Official dataset config (default)
+    ├── configs/synthetic*.yaml        Test / optional generator configs only
+    ├── db/schema.sql                  SQLite schemas (audit + optional users)
+    ├── tests/                         pytest
+    ├── evaluate.py                    Official TalentAP scorer (unchanged)
+    ├── data/raw/                      Pack files on disk (gitignored)
+    └── runs/official/                 Pipeline outputs (gitignored)
 ```
 
-No separate HTTP API. The Streamlit process reads parquet/CSV written by the offline pipeline. Audit notes go to a local SQLite file.
+### How the pieces connect
 
-## AI usage
+1. **`scripts/run_pipeline.py`** loads `data/raw/` via `configs/real.yaml`, builds features, trains/scores detectors, writes parquet under `runs/official/` and exports predictions.
+2. **`app/dashboard.py`** (Streamlit) only **reads** those outputs — it does not retrain.
+3. **Physical Inspection** appends rows to a local SQLite audit DB (`db/schema.sql`). Nothing auto-retrains from audits.
+4. There is **no separate HTTP API / microservice**. One Streamlit process + one offline pipeline.
 
-- **In the product:** no LLM API, no agents, no MCP. Detection is statistical + LightGBM on engineered features.
-- **While building:** Cursor / AI coding assistants were used for implementation and review.
+### Detectors
 
-## Pre-built and third-party code
+| Detector | Idea |
+|---|---|
+| `rule` | Zero-sales streak while stock is recorded |
+| `statistical` | Negative-binomial “surprise”, damped when peers are also quiet |
+| `supervised` | LightGBM on injected episodes + public `dev_truth` positives |
+| **`hybrid` (primary)** | Blend of statistical + supervised ranks |
 
-- Written for this hackathon (PhantomGuard app + pipeline).
-- **TalentAP R1 pack:** data under `data/raw/` and root `evaluate.py` (official; not modified).
-- **Libraries:** see pinned `FULL_CODE/requirements.txt` (pandas, numpy, scikit-learn, lightgbm, streamlit, plotly, duckdb, pyarrow, scipy, PyYAML, pytest).
+Demand model: statistical vs LightGBM Poisson; the better validation fit is kept (LightGBM on the official run). Ranking: top 20 per store-day; chain-wide / store-silent cases are kept off the shelf-check list.
 
-## Limitations — status
+### Dashboard pages
 
-These were product/data constraints. Each is **mitigated in-app** (not ignored). Items that cannot be removed without organiser data or production infra stay labelled honestly.
+1. **Executive Overview** — today’s checks, urgent trend, stores by state, categories, cause hints  
+2. **Daily Priority Queue** — ranked list, filters, printable pick list  
+3. **SKU Investigation** — sales vs expected vs stock, peers, soft transfer draft (never auto-moves inventory)  
+4. **Physical Inspection** — optional PIN, count entry, confirmed gap ₹, audit log  
+5. **Model Evaluation** — manager vs technical views when labelled metrics exist  
+6. **Savings Calculator** — annual estimate from editable assumptions; waterfall of margin → check cost → net  
 
-| Topic | Status | What we did |
-|---|---|---|
-| High RAM on official ~8M rows | Mitigated | Pipeline RAM reminder; run with Streamlit stopped; aim ~10+ GB free. Chunked low-mem mode not default (stability). |
-| Rank score ≠ probability | Resolved in UX | UI/footnotes say **rank / ordering**. Export `confidence` = rank÷100 for `evaluate.py` only — not calibrated P(phantom). |
-| Revenue / savings are estimates | Resolved in UX | KPIs say “estimate”; recovery % shown; Physical Inspection confirmed ₹ separate from annual calculator. |
-| Hidden test labels absent | Mitigated | `scripts/score_dev_window.py` + official `evaluate.py` on public `dev_truth.csv`. Organisers score hidden test. |
-| Inspector PIN demo-only | Accepted (documented) | Demo gate by design; optional env passwords in `src/auth.py` if a fuller gate is needed. |
-| Supervised = injections + public positives | Mitigated / honest | Public `dev_truth` positives when configured; injections as augmentation; metrics treated as optimistic vs hidden test. |
-| Empty “synthetic cause” panel on official data | Resolved | Expander only shows when synthetic cause-check metrics exist. |
-| Overview dual-axis / layout gaps | Resolved | Single-axis urgent chart; scrollable store list; tutorial banner removed. |
+---
 
-## Using the official dataset
+## Submission file
 
-Files belong in `FULL_CODE/data/raw/`. Config: `configs/real.yaml`. Dev-window self-check:
+Path: `submission/R1_predictions.csv`
+
+| Column | Rule |
+|---|---|
+| `date` | `YYYY-MM-DD`, test window 2026-09-03 → 2026-09-30 |
+| `store_id` / `sku_id` | As in the pack |
+| `rank` | 1–20, unique within each (date, store) |
+| `confidence` | 0–1 scale for `evaluate.py` (**scaled rank score**, not a calibrated probability) |
+| `reason` | One-line plain English |
+
+At most 20 rows per (date, store). No look-ahead: day *d* uses data through *d − 1* only (enforced in feature design).
+
+### Local score on public labels (dev window)
+
+Hidden test labels are **not** in the pack. Self-check with:
 
 ```powershell
+cd D:\R1\PhantomGuard\FULL_CODE
 py -3.11 scripts/score_dev_window.py --config configs/real.yaml
 ```
 
-## Project layout (detail)
+This exports 2026-06-04 → 2026-09-02 and runs official `evaluate.py` against `data/raw/dev_truth.csv`. Organisers score the hidden test separately.
 
-See folders under `FULL_CODE/` above. Do **not** commit pack data, `.db` files, `.pkl` models or `runs/`.
+---
+
+## AI usage
+
+- **In the product:** no LLM APIs, agents or MCP. Detection is statistical features + LightGBM.
+- **While building:** Cursor / AI coding assistants were used for implementation and review.
+
+---
+
+## Pre-built and third-party code
+
+- Application code written for this hackathon (PhantomGuard pipeline + Streamlit app).
+- **TalentAP R1 pack** data and **`evaluate.py`**: supplied by organisers; not modified.
+- **Libraries** (pinned in `FULL_CODE/requirements.txt`): pandas, numpy, pyarrow, duckdb, scipy, scikit-learn, lightgbm, streamlit, plotly, PyYAML, pytest, packaging.
+
+---
+
+## Limitations
+
+| Topic | Status | Notes |
+|---|---|---|
+| Official panel needs substantial RAM | Mitigated | Stop Streamlit; `run_pipeline.py` prints a free-RAM reminder; aim ~10+ GB free |
+| Rank score ≠ probability | Documented | UI says ordering / rank; export `confidence` = rank÷100 for the scorer only |
+| Revenue / savings are estimates | Documented | Recovery %, wage and horizon are config assumptions; audit confirmed ₹ is separate |
+| Hidden test labels not shipped | By design | Use `score_dev_window.py` locally; organisers hold the hidden test |
+| Inspector PIN | Demo only | Not production auth; optional env passwords exist in `src/auth.py` |
+| Supervised labels | Honest | Public `dev_truth` positives + injected episodes; treat metrics as optimistic vs hidden test |
+| Recorded stock ≠ shelf proof | By design | Every alert is a recommendation to check, never an automatic write-off |
+
+---
+
+## Design rules we keep
+
+- Missing sales stay **missing** (never forced to zero).
+- Scores are for **ranking**, not calibrated probabilities.
+- No automatic stock movement or write-off.
+- No automatic retrain from audit outcomes.
+- Official pack files under `data/raw/` are never edited.
+- Pack data, models, `.db` files and `runs/` are gitignored and must not appear in the submission zip.
+
+---
+
+## Common problems
+
+| Symptom | Fix |
+|---|---|
+| `ModuleNotFoundError: numpy` | Use `py -3.11`, not plain `python` (often 3.12) |
+| `File does not exist: app/dashboard.py` | `cd` into `FULL_CODE` first |
+| Dashboard shows no data | Finish `run_pipeline.py` successfully |
+| Out of memory on pipeline | Close Streamlit / browsers; free RAM; retry |
+| Port 8501 in use | `--server.port 8502` |
+
+---
+
+## License
+
+MIT — see `LICENSE`.
