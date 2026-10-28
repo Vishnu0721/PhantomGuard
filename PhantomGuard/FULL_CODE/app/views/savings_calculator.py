@@ -30,42 +30,65 @@ st.caption(
 )
 
 # ---- presets -------------------------------------------------------------------------------------------
-SLIDE = {"pairs": 20000, "stores": 25, "rate": 3.0, "ep_len": 21.0, "caught_len": 21.0, "recall": 60.0,
+# Brief example = illustrative placeholders from the problem brief (not this run's metrics).
+BRIEF = {"pairs": 20000, "stores": 25, "rate": 3.0, "ep_len": 21.0, "caught_len": 21.0, "recall": 60.0,
          "det_day": 4.0, "units": 1.5, "price": 250.0, "margin": 25.0, "minutes": 2.0, "wage": 150.0}
-SRC_SLIDE = {key: "slide 7 placeholder" for key in SLIDE}
+SRC_BRIEF = {key: "brief placeholder" for key in BRIEF}
+BRIEF_LABEL = "Brief example (placeholders)"
 
-measured, src_measured = None, {}
+summary = meta.get("data_summary") or {}
+series = int(summary.get("series") or BRIEF["pairs"])
+n_stores = int(summary.get("stores") or BRIEF["stores"])
+test = alerts[alerts["split"] == "test"] if "split" in alerts.columns else alerts
+units = float(test["base_rate"].mean()) if len(test) and "base_rate" in test.columns else BRIEF["units"]
+if len(test) and units > 0 and "unit_price" in test.columns:
+    price = float((test["base_rate"] * test["unit_price"]).mean() / units)
+else:
+    price = BRIEF["price"]
+
+# Always available: chain size + item value from this pipeline run (no hidden labels required).
+run_preset = {
+    "pairs": series, "stores": n_stores,
+    "rate": BRIEF["rate"], "ep_len": BRIEF["ep_len"], "caught_len": BRIEF["caught_len"],
+    "recall": BRIEF["recall"], "det_day": BRIEF["det_day"],
+    "units": round(units, 2), "price": round(price, 0),
+    "margin": BRIEF["margin"],
+    "minutes": float(rev["inspection_minutes"]), "wage": float(rev["staff_cost_per_hour"]),
+}
+src_run = {
+    "pairs": "this run · SKU–store series", "stores": "this run · store master",
+    "rate": "brief assumption (~3%)", "ep_len": "brief assumption", "caught_len": "brief assumption",
+    "recall": "brief assumption", "det_day": "brief assumption",
+    "units": "this run · flagged items", "price": "this run · flagged items",
+    "margin": "assumption", "minutes": "config", "wage": "config",
+}
+RUN_LABEL = "From this pipeline run"
+
+# Optional upgrade when a labelled evaluation exists (synthetic hidden test or similar).
 ev = meta.get("evaluation", {})
 prim = meta["primary_detector"]
 res = ev.get("results", {}).get(prim, {}) if ev.get("available") else {}
+measured, src_measured, measured_label = None, {}, ""
 if res.get("episode_length_mean_days") is not None:
-    tag = "measured on synthetic data" if meta.get("synthetic") else "measured on hidden-label test"
-    series = meta["data_summary"]["series"]
-    test_days = (pd.Timestamp(meta["splits"]["test_end"]) - pd.Timestamp(meta["splits"]["val_end"])).days
-    test = alerts[alerts["split"] == "test"]
-    units = float(test["base_rate"].mean()) if len(test) else SLIDE["units"]
-    price = float((test["base_rate"] * test["unit_price"]).mean() / units) if len(test) and units > 0 else SLIDE["price"]
+    tag = "measured on synthetic data" if meta.get("synthetic") else "measured on labelled evaluation"
+    test_days = max((pd.Timestamp(meta["splits"]["test_end"]) - pd.Timestamp(meta["splits"]["val_end"])).days, 1)
     measured = {
-        "pairs": SLIDE["pairs"], "stores": SLIDE["stores"],
+        **run_preset,
         "rate": round(100 * res["positive_rows"] / (series * test_days), 2),
         "ep_len": round(res["episode_length_mean_days"], 1),
         "caught_len": round(res["detected_episode_length_mean_days"], 1),
         "recall": round(100 * res["event_recall"], 1),
         "det_day": round(res["detection_day_mean"], 1),
-        "units": round(units, 2), "price": round(price, 0),
-        "margin": SLIDE["margin"], "minutes": float(rev["inspection_minutes"]), "wage": float(rev["staff_cost_per_hour"]),
     }
-    src_measured = {"pairs": "problem statement (800 x 25)", "stores": "problem statement",
-                    "rate": tag, "ep_len": tag, "caught_len": tag, "recall": f"{tag} ({prim})",
-                    "det_day": f"{tag} ({prim})", "units": "typical flagged item (data)",
-                    "price": "typical flagged item (data)", "margin": "assumption",
-                    "minutes": "config assumption", "wage": "config assumption"}
+    src_measured = {**src_run, "rate": tag, "ep_len": tag, "caught_len": tag,
+                    "recall": f"{tag} ({prim})", "det_day": f"{tag} ({prim})"}
+    measured_label = "Measured on this dataset (synthetic)" if meta.get("synthetic") else "Measured on labelled evaluation"
 
-SLIDE_LABEL = "Slide 7 example (placeholders)"
-presets = {SLIDE_LABEL: (SLIDE, SRC_SLIDE)}
+presets = {RUN_LABEL: (run_preset, src_run), BRIEF_LABEL: (BRIEF, SRC_BRIEF)}
 if measured:
-    label = "Measured on this dataset (synthetic)" if meta.get("synthetic") else "Measured on this dataset"
-    presets = {label: (measured, src_measured), **presets}
+    presets = {measured_label: (measured, src_measured), **presets}
+SLIDE = BRIEF  # field keys / edited tracking
+SLIDE_LABEL = BRIEF_LABEL
 
 
 def _load_preset() -> None:
@@ -157,35 +180,30 @@ with right:
         f"after {money(out['cost'], cur)} checking" + (f"<br>{ret:.1f}× the checking cost" if ret else ""), accent=True)
     st.write("")
     with st.container(key="card_bridge"):
-        section("Where the margin goes", "Money flow across the chain — not a marketplace chart")
-        gross = max(float(out["gross"]), 1.0)
-        spent = max(float(out["cost"]), 0.0)
-        to_cost = min(spent, gross)
-        to_net = max(gross - to_cost, 0.0)
-        # Sankey: one rupee pool splits into checking cost vs net saving. No Play button.
-        fig = go.Figure(go.Sankey(
-            arrangement="snap",
-            node=dict(
-                pad=18, thickness=16,
-                label=["Margin on sales saved", "Checking cost", "Net saving kept"],
-                color=[COLORS["blue"], COLORS["amber"],
-                       COLORS["green"] if out["net"] >= 0 else COLORS["red"]],
-                hovertemplate="%{label}<extra></extra>",
-            ),
-            link=dict(
-                source=[0, 0], target=[1, 2],
-                value=[max(to_cost / scale, 1e-9), max(to_net / scale, 1e-9)],
-                color=["rgba(202,138,4,0.35)", "rgba(16,185,129,0.35)"],
-                customdata=[money(to_cost, cur), money(out["net"], cur)],
-                hovertemplate="%{customdata} · %{target.label}<extra></extra>",
-            ),
+        section("Where the margin goes", "Margin protected → checking cost → net saving")
+        # Waterfall: clearer than Sankey for three money steps (same arithmetic).
+        fig = go.Figure(go.Waterfall(
+            orientation="v",
+            measure=["absolute", "relative", "total"],
+            x=["Margin protected", "Checking cost", "Net saving"],
+            y=[out["gross"] / scale, -out["cost"] / scale, out["net"] / scale],
+            text=[money(out["gross"], cur), money(-out["cost"], cur), money(out["net"], cur)],
+            textposition="outside",
+            connector={"line": {"color": "#CBD5E1", "width": 1}},
+            increasing={"marker": {"color": COLORS["blue"]}},
+            decreasing={"marker": {"color": COLORS["amber"]}},
+            totals={"marker": {"color": COLORS["green"] if out["net"] >= 0 else COLORS["red"]}},
+            hovertemplate="%{x}<br>%{text}<extra></extra>",
         ))
-        fig.update_layout(height=300, margin=dict(t=12, b=12, l=8, r=8))
+        fig.update_layout(
+            height=300, showlegend=False, margin=dict(t=28, b=8, l=8, r=8),
+            yaxis=axis_money,
+            xaxis=dict(tickfont=dict(size=12)),
+        )
         st.plotly_chart(fig, width="stretch", config={"displayModeBar": False})
         st.caption(
             f"Of {money(out['gross'], cur)} margin protected, checking takes "
-            f"**{money(out['cost'], cur)}** and **{money(out['net'], cur)}** remains as net saving. "
-            f"The arithmetic is the same as before — only the picture changed."
+            f"**{money(out['cost'], cur)}** and **{money(out['net'], cur)}** remains as net saving."
         )
     st.write("")
     with st.container(key="card_sens"):
@@ -238,5 +256,6 @@ with st.container(key="card_math"):
                "It is not added to this annual estimate.")
 
 footnote(meta, "Checking cost assumes every one of the daily check slots is used. Savings are estimates of margin "
-               "on sales that would otherwise be lost, not recovered or verified revenue. Measured inputs come "
-               "from the synthetic benchmark and are not real-world results.")
+               "on sales that would otherwise be lost, not recovered or verified revenue. "
+               "'From this pipeline run' uses this dataset’s chain size and item values; "
+               "catch-rate fields stay brief assumptions until a labelled evaluation is available.")

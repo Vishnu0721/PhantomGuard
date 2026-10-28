@@ -1,20 +1,43 @@
+# Secrets and local env
+.env
+FULL_CODE/.env
+
+# Python / tooling
 __pycache__/
 *.pyc
 .pytest_cache/
+.mypy_cache/
+.ruff_cache/
 .venv/
-.env
+FULL_CODE/.venv/
+venv/
+node_modules/
+.DS_Store
+Thumbs.db
 
-data/raw/*
-!data/raw/.gitkeep
-data/processed/*
-!data/processed/.gitkeep
-data/synthetic/*
-!data/synthetic/.gitkeep
-data/app/*
-!data/app/.gitkeep
-models/*
-!models/.gitkeep
-outputs/*
-!outputs/.gitkeep
-runs/
-data/synthetic_*/
+# Pack data, models, local DBs, pipeline runs (never commit)
+FULL_CODE/data/raw/*
+!FULL_CODE/data/raw/.gitkeep
+FULL_CODE/data/processed/*
+!FULL_CODE/data/processed/.gitkeep
+FULL_CODE/data/synthetic/*
+!FULL_CODE/data/synthetic/.gitkeep
+FULL_CODE/data/app/*
+!FULL_CODE/data/app/.gitkeep
+FULL_CODE/models/*
+!FULL_CODE/models/.gitkeep
+FULL_CODE/outputs/*
+!FULL_CODE/outputs/.gitkeep
+FULL_CODE/runs/
+FULL_CODE/data/synthetic_*/
+*.db
+*.sqlite
+*.sqlite3
+
+# Build / junk
+dist/
+build/
+*.egg-info/
+.ipynb_checkpoints/
+*.zip
+*.log

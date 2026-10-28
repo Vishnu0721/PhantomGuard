@@ -32,40 +32,45 @@ kpi_strip([
     ("Shelf checks today", f"{len(today):,}", f"{today['store_id'].nunique()} stores · up to {k} each"),
     (f"At risk · {rev['forward_horizon_days']} days", money(today["recoverable_next_h"].sum(), cur),
      f"estimate · {rev['recovery_rate']:.0%} recovery assumed"),
-    ("Urgent checks (score 70+)", f"{int((today['risk_score'] >= 70).sum()):,}",
+    ("Urgent checks (rank 70+)", f"{int((today['risk_score'] >= 70).sum()):,}",
      f"about {hours:.1f} h of shelf time"),
     ("Audit precision", pct(audit["audit_precision"]) if audit["audit_precision"] is not None else "—",
      f"{audit['confirmed']} confirmed of {audit['inspected']} inspected" if audit["inspected"]
      else "no shelf counts saved yet"),
 ])
-st.info(
-    f"**How to read this page:** each store gets up to **{k}** products to check today. "
-    f"The chart counts only urgent ones (rank score 70+). The store table is grouped by state. "
-    f"Categories and causes describe today's list only. "
-    f"**Audit precision** is from shelf counts you saved — not the model score."
-)
 
 left, right = st.columns([1.45, 1], gap="medium")
 with left, st.container(key="card_trend"):
-    section("Alerts per day", "Rank score 70+ · last 60 days")
+    # Window is relative to the business date in the sidebar (not "today on the wall clock").
     window = alerts[(alerts["date"] <= day) & (alerts["date"] > day - pd.Timedelta(days=60))]
-    daily = window.groupby("date").agg(high=("risk_score", lambda s: int((s >= 70).sum())),
+    daily = window.groupby("date").agg(urgent=("risk_score", lambda s: int((s >= 70).sum())),
                                        value=("recoverable_next_h", "sum")).reset_index()
-    daily["value_7d"] = daily["value"].rolling(7, min_periods=1).mean()
+    d0 = pd.Timestamp(daily["date"].min()) if len(daily) else day
+    d1 = pd.Timestamp(daily["date"].max()) if len(daily) else day
+    def _dlabel(ts: pd.Timestamp, with_year: bool = False) -> str:
+        return f"{ts.day} {ts.strftime('%b %Y' if with_year else '%b')}"
+
+    section("Urgent checks per day",
+            f"Rank score 70+ · {_dlabel(d0)} – {_dlabel(d1, with_year=True)} (vs business date)")
+    # Single-axis chart: dual axis made hover hard to read (count vs ₹ on one tip).
     fig = go.Figure()
-    fig.add_bar(x=daily["date"], y=daily["high"], name="Rank score 70+", marker_color=COLORS["sky"],
-                marker_line_width=0)
-    fig.add_scatter(x=daily["date"], y=daily["value_7d"], name="At risk, 7-day average", yaxis="y2",
-                    line=dict(color=COLORS["blue"], width=2.5, shape="spline"))
-    fig.update_layout(height=258, bargap=0.28, hovermode="x unified",
-                      margin=dict(l=4, r=8, t=28, b=0),
-                      legend=dict(orientation="h", y=1.08, yanchor="bottom", x=0, font=dict(size=12)),
-                      yaxis=dict(title=None, rangemode="tozero", tickfont=dict(size=11), showgrid=True,
-                                 gridcolor="#E2E8F0", zeroline=False),
-                      yaxis2=dict(title=None, overlaying="y", side="right", showgrid=False, tickprefix="\u20b9",
-                                  rangemode="tozero", tickfont=dict(size=11)),
-                      xaxis=dict(tickfont=dict(size=11), showgrid=False))
+    fig.add_bar(
+        x=daily["date"], y=daily["urgent"], name="Urgent checks",
+        marker_color=COLORS["sky"], marker_line_width=0,
+        hovertemplate="%{x|%d %b %Y}<br>Urgent checks: <b>%{y}</b><extra></extra>",
+    )
+    fig.update_layout(
+        height=258, bargap=0.28, hovermode="x unified", showlegend=False,
+        margin=dict(l=4, r=8, t=8, b=0),
+        yaxis=dict(title="Urgent checks", rangemode="tozero", tickfont=dict(size=11),
+                   showgrid=True, gridcolor="#E2E8F0", zeroline=False, title_font=dict(size=11)),
+        xaxis=dict(tickfont=dict(size=11), showgrid=False),
+    )
     st.plotly_chart(fig, width="stretch", config={"displayModeBar": False})
+    if len(daily):
+        last7 = daily.tail(7)["value"].mean()
+        st.caption(f"Estimated at-risk value (7-day average ending {_dlabel(d1)}): "
+                   f"**{money(last7, cur)}** · same recovery assumptions as the KPI above.")
 
 with right, st.container(key="card_stores"):
     section("Stores today", "Grouped by state · estimated value at risk")
@@ -93,9 +98,11 @@ with right, st.container(key="card_stores"):
                 body_parts.append(
                     f"<tr><td>{html.escape(short)}</td><td class='n'>{int(r.high)}</td>"
                     f"<td class='n'>{money(r.value, cur)}</td></tr>")
+        # Scrollable so a long store list does not leave a gap under the chart.
         st.markdown(
-            "<table class='pg-mini'><thead><tr><th>Store</th><th class='n'>Urgent</th>"
-            f"<th class='n'>At risk</th></tr></thead><tbody>{''.join(body_parts)}</tbody></table>",
+            "<div class='pg-scroll'><table class='pg-mini'><thead><tr><th>Store</th>"
+            f"<th class='n'>Urgent</th><th class='n'>At risk</th></tr></thead>"
+            f"<tbody>{''.join(body_parts)}</tbody></table></div>",
             unsafe_allow_html=True)
         st.caption(f"{len(today)} checks · {len(by_store)} stores · names and states from the store master")
 
@@ -136,22 +143,21 @@ with b, st.container(key="card_causes"):
                                             xanchor="center")])
         st.plotly_chart(fig, width="stretch", config={"displayModeBar": False})
         st.caption("Shares are of today's check list. A hint is not a confirmed cause until someone checks the shelf.")
-        with st.expander("Synthetic accuracy of the receiving hint", expanded=False):
-            hint = (meta.get("evaluation") or {}).get("cause_hint_check_SYNTHETIC") or {}
-            rec = hint.get("receiving_error_hint_rate_on_true_receiving_errors")
-            shrink = hint.get("receiving_error_hint_rate_on_true_shrinkage")
-            if meta.get("synthetic") and rec is not None and shrink is not None:
+        # Only for local synthetic generator runs that wrote cause_hint_check_SYNTHETIC.
+        hint = (meta.get("evaluation") or {}).get("cause_hint_check_SYNTHETIC") or {}
+        rec = hint.get("receiving_error_hint_rate_on_true_receiving_errors")
+        shrink = hint.get("receiving_error_hint_rate_on_true_shrinkage")
+        if meta.get("synthetic") and rec is not None and shrink is not None:
+            with st.expander("Synthetic accuracy of the receiving hint", expanded=False):
                 st.caption(f"On this synthetic run the receiving hint matched {rec:.0%} of true receiving errors "
                            f"and {shrink:.0%} of true theft or shrinkage.")
-            else:
-                st.caption("No synthetic cause-check is available for this run.")
 
 ev = meta.get("evaluation", {})
 if ev.get("available"):
     res, prim = ev["results"], meta["primary_detector"]
     st.write("")
     with st.container(key="card_bench"):
-        label = "Synthetic benchmark" if meta.get("synthetic") else "Hidden-label test"
+        label = "Synthetic benchmark" if meta.get("synthetic") else "Labelled evaluation"
         section(f"Detection quality · {label}", f"{prim} vs the zero-sales rule, test period")
         k = meta["top_k"]
         rnd = res.get("random", {})

@@ -1,0 +1,13 @@
+# Pinned to the versions verified on Python 3.11 for this project (TalentAP lockfile substitute).
+pandas==2.3.2
+numpy==2.3.3
+pyarrow==21.0.0
+duckdb==1.5.6
+scipy==1.15.3
+scikit-learn==1.7.2
+lightgbm==4.7.0
+streamlit==1.49.1
+plotly==5.17.0
+PyYAML==6.0.2
+pytest==9.1.1
+packaging==25.0

@@ -48,8 +48,24 @@ button, [data-testid="stMetricValue"], [data-testid="stCaptionContainer"], [data
   font-variant-numeric:normal;}
 h1, h2, h3, h4, .pg-title, .pg-sec .t, .pg-card .value, .pg-brand .n {
   font-family:"Plus Jakarta Sans", "Inter", sans-serif !important; letter-spacing:-0.02em;}
-.block-container {padding-top:1.15rem; padding-bottom:1.4rem; max-width:1640px;}
+/* Desktop: use nearly full viewport width; tighten on small screens */
+.block-container {padding-top:1.15rem; padding-bottom:1.4rem; max-width:100% !important;
+                  padding-left:clamp(0.85rem, 1.6vw, 2rem); padding-right:clamp(0.85rem, 1.6vw, 2rem);}
 [data-testid="stHorizontalBlock"] {align-items:stretch;}
+@media (max-width: 900px) {
+  .pg-kpis {grid-template-columns:1fr 1fr !important;}
+  .pg-kpi:nth-child(odd) {border-left:none !important;}
+  .pg-kpi:nth-child(n+3) {border-top:1px solid {border} !important;}
+  .pg-kv {grid-template-columns:1fr 1fr !important;}
+}
+@media (max-width: 640px) {
+  .block-container {padding-left:0.75rem !important; padding-right:0.75rem !important;}
+  .pg-kpis {grid-template-columns:1fr !important;}
+  .pg-kpi {border-left:none !important; border-top:1px solid {border} !important;}
+  .pg-kpi:first-child {border-top:none !important;}
+  .pg-kv {grid-template-columns:1fr !important;}
+  .pg-title {font-size:1.25rem !important;}
+}
 [data-testid="stSidebar"] {border-right: 1px solid {border};}
 [data-testid="stHeader"] {background: transparent;}
 div[class*="st-key-card"] {background:{surface}; border:1px solid {border}; border-radius:12px;
@@ -130,6 +146,10 @@ div[class*="st-key-filters"] {background:{surface}; border:1px solid {border}; b
 .pg-mini td {padding:8px 8px 8px 0; border-bottom:1px solid {border}; color:{text};}
 .pg-mini th.n, .pg-mini td.n {text-align:right; white-space:nowrap; padding-right:0;}
 .pg-mini tr:last-child td {border-bottom:none;}
+/* Keep tall store tables from stretching the row beside a shorter chart */
+.pg-scroll {max-height:280px; overflow:auto; padding-right:4px; scrollbar-gutter:stable;}
+.pg-scroll::-webkit-scrollbar {width:8px;}
+.pg-scroll::-webkit-scrollbar-thumb {background:{border}; border-radius:8px;}
 .pg-foot {color:{subtle}; font-size:.75rem; margin-top:22px; padding-top:10px; border-top:1px solid {border};}
 
 [data-testid="stMetric"] {background:{surface}; border:1px solid {border}; border-radius:12px; padding:10px 14px;
@@ -212,7 +232,7 @@ div[class*="st-key-card"]:hover, .pg-card:hover {border-color:{brand_soft_strong
   body:has(section[data-testid="stSidebar"]:hover) section[data-testid="stMain"],
   body:has(section[data-testid="stSidebar"] input:focus) section[data-testid="stMain"],
   body:has([data-baseweb="calendar"]) section[data-testid="stMain"] {padding-left:264px;}
-  .block-container {padding-left:2.5rem; padding-right:2.5rem;}
+  .block-container {padding-left:clamp(0.85rem, 1.6vw, 2rem); padding-right:clamp(0.85rem, 1.6vw, 2rem);}
 }
 </style>
 """

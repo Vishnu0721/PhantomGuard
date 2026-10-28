@@ -1,4 +1,8 @@
-"""Signed-in user for this browser session. Nothing here is written to the audit log."""
+"""Signed-in user for this browser session. Nothing here is written to the audit log.
+
+Optional helper for a future sign-in page. The current dashboard uses the inspector PIN
+on Physical Inspection instead of a full login wall.
+"""
 from __future__ import annotations
 
 import streamlit as st
@@ -18,19 +22,6 @@ def current_user() -> dict | None:
 def sign_out() -> None:
     st.session_state.pop("pg_user", None)
     st.session_state.pop("pg_pin_ok", None)
-
-
-def require_login() -> dict:
-    """Stop the page until someone has signed in on Home."""
-    user = current_user()
-    if user:
-        return user
-    from components.ui import inject_css
-    inject_css()
-    st.info("Sign in on Home to open this page.")
-    if st.button("Back to Home", type="primary"):
-        st.switch_page("views/home.py")
-    st.stop()
 
 
 def role_label(user: dict) -> str:

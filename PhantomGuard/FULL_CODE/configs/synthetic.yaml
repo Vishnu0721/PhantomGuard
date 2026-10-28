@@ -90,10 +90,17 @@ evaluation:
   #   per_prediction_count: hits / number of alerts issued for that store-day
   #   fixed_k:              hits / 20 for every store-day
   precision_mode: per_prediction_count
-  official_evaluator_path: evaluate.py     # relative to project root; used only if it exists
-  official_evaluator_args: ["--predictions", "{predictions}"]
+  official_evaluator_path: evaluate.py     # relative to FULL_CODE/; official CLI uses --submission/--truth
+  official_evaluator_args:
+    - "--submission"
+    - "{predictions}"
+    - "--truth"
+    - "data/raw/dev_truth.csv"
+    - "--out"
+    - "runs/official/reports/official_score_dev.json"
 
 export:
+  # Tiny synthetic / tests keep a simple score column; official pack uses configs/real.yaml.
   path: outputs/submission/predictions_for_evaluator.csv
   columns: {date: date, store_id: store_id, sku_id: sku_id, rank: rank, score: risk_score}
 
