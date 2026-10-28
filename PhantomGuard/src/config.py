@@ -9,7 +9,7 @@ from typing import Any
 import yaml
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_CONFIG = "configs/synthetic.yaml"
+DEFAULT_CONFIG = "configs/real.yaml"
 
 
 def _read_dotenv() -> dict[str, str]:
@@ -66,9 +66,10 @@ def _validate(cfg: dict) -> None:
         if section not in cfg:
             raise ValueError(f"Config is missing the '{section}' section ({cfg['_path']})")
     files = cfg["dataset"].get("files", {})
+    has_panel = bool((files.get("panel") or {}).get("path"))
     for required in ("sales", "inventory"):
-        if not files.get(required, {}).get("path"):
-            raise ValueError(f"Config must define dataset.files.{required}.path")
+        if not files.get(required, {}).get("path") and not has_panel:
+            raise ValueError(f"Config must define dataset.files.{required}.path (or files.panel.path)")
     if int(cfg["ranking"]["top_k"]) <= 0:
         raise ValueError("ranking.top_k must be positive")
 

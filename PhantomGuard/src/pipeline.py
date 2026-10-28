@@ -29,7 +29,7 @@ from .utils import get_logger, write_json
 
 log = get_logger()
 
-PANEL_COLS = ["date", "store_id", "store_name", "city", "sku_id", "product_name", "brand", "category",
+PANEL_COLS = ["date", "store_id", "store_name", "city", "state", "sku_id", "product_name", "brand", "category",
               "subcategory", "pack_size", "unit_price", "units_sold",
               "sales_observed", "on_hand", "inventory_valid", "inferred_receipt", "promo_flag", "discount_pct",
               "holiday_flag", "closure_flag", "zero_streak", "streak_start_date", "expected_units",
@@ -50,7 +50,21 @@ def choose_primary(cfg: dict, dev: dict, detectors: list[str]) -> str:
 
 def export_predictions(alerts: pd.DataFrame, cfg: dict, path) -> None:
     ex = cfg["export"]["columns"]
-    out = alerts[list(ex.values())].copy()
+    frame = alerts.copy()
+    # Official evaluate.py wants confidence in [0, 1]; we store risk_score on 0-100.
+    if "confidence" in ex.values() and "confidence" not in frame.columns:
+        if "risk_score" in frame.columns:
+            frame["confidence"] = (pd.to_numeric(frame["risk_score"], errors="coerce") / 100.0).clip(0, 1)
+        elif "score" in frame.columns:
+            frame["confidence"] = pd.to_numeric(frame["score"], errors="coerce").clip(0, 1)
+        else:
+            frame["confidence"] = np.nan
+    if "reasons" in ex.values() and "reasons" not in frame.columns:
+        frame["reasons"] = ""
+    missing = [c for c in ex.values() if c not in frame.columns]
+    if missing:
+        raise KeyError(f"export.columns references missing alert columns: {missing}")
+    out = frame[list(ex.values())].copy()
     out.columns = list(ex.keys())
     out["date"] = pd.to_datetime(out["date"]).dt.strftime("%Y-%m-%d")
     path.parent.mkdir(parents=True, exist_ok=True)

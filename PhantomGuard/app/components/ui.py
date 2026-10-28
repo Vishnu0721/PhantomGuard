@@ -107,12 +107,14 @@ div[class*="st-key-filters"] {background:{surface}; border:1px solid {border}; b
   .pg-kpi:nth-child(n+3) {border-top:1px solid {border};}
 }
 
-/* reasons */
-.pg-why {display:flex; flex-direction:column; gap:3px; align-items:flex-start; padding:8px 0;
+/* reasons: tag and sentence on one row so the list lines up with the rank order */
+.pg-why {display:flex; flex-direction:row; align-items:flex-start; gap:10px; padding:9px 0;
          border-bottom:1px dashed {border}; font-size:.86rem; color:{text}; line-height:1.45;}
 .pg-why:last-child {border-bottom:none;}
-.pg-tag {padding:1px 8px; border-radius:6px; font-size:.68rem; font-weight:700; letter-spacing:.03em;
-         text-transform:uppercase; background:{brand_soft}; color:{brand}; border:1px solid {brand_soft_strong};}
+.pg-why > span:last-child {flex:1; min-width:0;}
+.pg-tag {flex:0 0 auto; max-width:11.5rem; padding:2px 8px; border-radius:6px; font-size:.68rem; font-weight:700;
+         letter-spacing:.03em; text-transform:uppercase; background:{brand_soft}; color:{brand};
+         border:1px solid {brand_soft_strong}; line-height:1.35; overflow-wrap:anywhere;}
 .pg-tag.warn {background:{warn_soft}; color:{warn}; border-color:{warn}40;}
 .pg-item-title {font-family:"Plus Jakarta Sans","Inter",sans-serif; font-weight:800; font-size:1.05rem; color:{text};}
 .pg-item-meta {color:{text_muted}; font-size:.82rem; margin-top:2px;}
@@ -295,17 +297,34 @@ def kpi(col, label: str, value: str, sub: str = "", accent: bool = False) -> Non
 
 
 def store_labels(df: pd.DataFrame) -> dict[str, str]:
-    """store_id -> 'Indiranagar, Bengaluru' (falls back to the id when names are not supplied)."""
+    """store_id -> 'Benz Circle, Vijayawada · Andhra Pradesh' (falls back to the id when names are missing)."""
     if df.empty:
         return {}
-    cols = [c for c in ("store_id", "store_name", "city") if c in df.columns]
-    u = df[cols].drop_duplicates("store_id")
+    u = df[[c for c in ("store_id", "store_name", "city", "state") if c in df.columns]].drop_duplicates("store_id")
+    if "state" not in u.columns:
+        try:
+            from components.data import load_store_master
+            master = load_store_master()
+            if len(master) and "state" in master.columns:
+                u = u.merge(master[["store_id", "state"]], on="store_id", how="left")
+        except Exception:
+            pass
     out = {}
     for r in u.itertuples(index=False):
         d = r._asdict()
-        name = str(d.get("store_name") or d["store_id"])
+        sid = str(d["store_id"])
+        name = str(d.get("store_name") or sid)
         city = d.get("city")
-        out[str(d["store_id"])] = f"{name}, {city}" if city and str(city) != "nan" and name != d["store_id"] else name
+        state = d.get("state")
+        city_ok = city is not None and str(city) not in ("", "nan")
+        state_ok = state is not None and str(state) not in ("", "nan")
+        if city_ok and name != sid:
+            label = f"{name}, {city}"
+        else:
+            label = name
+        if state_ok:
+            label = f"{label} · {state}"
+        out[sid] = label
     return out
 
 

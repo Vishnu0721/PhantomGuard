@@ -1,0 +1,155 @@
+# Official TalentAP R1 challenge dataset (files in data/raw/, never edit them).
+#   python scripts/validate_data.py --config configs/real.yaml
+#   python scripts/run_pipeline.py --config configs/real.yaml
+#   python scripts/run_official_evaluator.py --config configs/real.yaml
+# Dashboard: set PHANTOMGUARD_CONFIG=configs/real.yaml in .env (after the pipeline has run).
+#
+# Peak memory: ~8M panel rows. Plan for roughly 10+ GB free RAM (close other apps / Streamlit first).
+# Outputs stay under runs/official/ so the small synthetic dashboard data is not overwritten.
+
+output_root: runs/official
+
+dataset:
+  name: talentap-official
+  is_synthetic: false
+  base_dir: data/raw
+  # Official main table is already a full store×SKU×day panel — skip rebuilding the grid.
+  complete_daily_panel: true
+  files:
+    # Combined sales + inventory parquet (canonical columns remapped below).
+    panel:
+      path: daily_sales_inventory.parquet
+      columns:
+        date: date
+        store_id: store_id
+        sku_id: sku_id
+        units_sold: units_sold
+        on_hand: on_hand_eod
+        on_promo: on_promo
+    # Kept for schema compatibility; filled from `panel` by the loader (do not point at separate CSVs).
+    sales:
+      path: daily_sales_inventory.parquet
+      columns: {date: date, store_id: store_id, sku_id: sku_id, units_sold: units_sold, on_promo: on_promo}
+    inventory:
+      path: daily_sales_inventory.parquet
+      columns: {date: date, store_id: store_id, sku_id: sku_id, on_hand: on_hand_eod}
+    promotions:
+      # File kept in data/raw for reference. Loader uses on_promo from the panel when
+      # complete_daily_panel is true (avoids multi-GB calendar day-expansion).
+      path: promotion_calendar.csv
+      format: official_calendar
+      columns:
+        start_date: start_date
+        end_date: end_date
+        discount_pct: discount_pct
+        scope_level: scope_level
+        scope_value: scope_value
+        store_scope: store_scope
+        store_scope_value: store_scope_value
+    holidays:
+      path: holiday_calendar.csv
+      columns: {date: date, holiday_name: holiday_name}
+    stores:
+      path: store_master.csv
+      columns:
+        store_id: store_id
+        store_name: store_name
+        city: city
+        state: state
+        city_tier: city_tier
+        format: format
+        size_sqft: size_sqft
+        region: region
+        label_split: label_split
+    products:
+      path: sku_master.csv
+      columns:
+        sku_id: sku_id
+        product_name: sku_name
+        brand: brand
+        category: category
+        subcategory: sub_category
+        pack_size: pack_size
+        unit_price: unit_price_inr
+  inventory_timing: end_of_day
+  duplicate_policy: first
+  labels:
+    # Hidden test labels are not in the pack. Local self-check: run evaluate.py with --truth data/raw/dev_truth.csv
+    # on a validation-window export (2026-06-04 → 2026-09-02).
+    hidden_eval_path: null
+    # Public day-level positives for the 13 dev_labelled stores (extra supervised positives; not features).
+    training_labels_path: dev_truth.csv
+    synthetic_events_path: null
+
+splits:
+  # Pack windows: history → 2026-06-03; public labels 2026-06-04→2026-09-02; test 2026-09-03→2026-09-30.
+  train_end: "2026-06-03"
+  val_end: "2026-09-02"
+  test_end: "2026-09-30"
+  warmup_days: 28
+
+eligibility:
+  min_on_hand: 1
+  require_sales_observed: true
+  candidate_min_zero_streak: 1
+
+demand:
+  model: auto
+  base_window_days: 56
+  min_history_days: 7
+  min_expected: 0.001
+  slow_mover_rate: 0.3
+  fast_mover_rate: 2.0
+  lgbm_max_train_rows: 1500000
+
+closure:
+  min_fast_skus: 5
+  zero_share_threshold: 0.7
+
+ranking:
+  top_k: 20
+  primary_detector: hybrid
+
+training:
+  inject_series_fraction: 0.15
+  inject_max_series: 3000
+  episode_min_days: 5
+  episode_max_days: 35
+  min_base_rate: 0.2
+  negative_sample_series: 3000
+  reliable_negative_max_surprise: 2.0
+  class_weight: auto
+  seed: 42
+
+evaluation:
+  # Official evaluate.py uses hits / 20 per store-day.
+  precision_mode: fixed_k
+  official_evaluator_path: evaluate.py
+  official_evaluator_args:
+    - "--submission"
+    - "{predictions}"
+    - "--truth"
+    - "data/raw/dev_truth.csv"
+    - "--out"
+    - "runs/official/reports/official_score_dev.json"
+
+export:
+  # Official submission columns (confidence 0..1, plain-English reason).
+  path: outputs/submission/R1_predictions.csv
+  columns:
+    date: date
+    store_id: store_id
+    sku_id: sku_id
+    rank: rank
+    confidence: confidence
+    reason: reasons
+
+revenue:
+  forward_horizon_days: 7
+  recovery_rate: 0.5
+  inspection_minutes: 3
+  staff_cost_per_hour: 150
+  currency: INR
+
+app:
+  audit_db: runs/official/data/app/audit.db

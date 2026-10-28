@@ -1,4 +1,5 @@
-# Template for the OFFICIAL challenge dataset.
+# Template for a generic OFFICIAL challenge dataset layout.
+# For the TalentAP R1 pack already copied into data/raw/, use configs/real.yaml instead.
 # 1. Put the supplied files in data/raw/ (never edit them).
 # 2. Map each canonical column to the real column name below.
 # 3. Copy the official evaluate.py to the project root (unchanged) and set evaluation.official_evaluator_args.

@@ -87,33 +87,77 @@ def build_panel(tables: dict, cfg: dict) -> pd.DataFrame:
     policy = cfg["dataset"].get("duplicate_policy", "first")
     sales = _dedupe(tables["sales"], "units_sold", policy)
     inv = _dedupe(tables["inventory"], "on_hand", policy)
+    # Keep optional on_promo from the official combined panel (aligned row order before dedupe).
+    on_promo_map = None
+    if "on_promo" in tables["sales"].columns:
+        op = tables["sales"][["store_id", "sku_id", "date", "on_promo"]].copy()
+        op["on_promo"] = pd.to_numeric(op["on_promo"], errors="coerce").fillna(0).astype(np.int8)
+        on_promo_map = op.drop_duplicates(KEY, keep="first")
 
     d0 = min(sales["date"].min(), inv["date"].min())
     d1 = max(sales["date"].max(), inv["date"].max())
     dates = pd.date_range(d0, d1, freq="D")
-    series = (pd.concat([sales[["store_id", "sku_id"]], inv[["store_id", "sku_id"]]])
-              .drop_duplicates().sort_values(["store_id", "sku_id"]).reset_index(drop=True))
-    n_s, n_d = len(series), len(dates)
-    panel = pd.DataFrame({
-        "store_id": np.repeat(series["store_id"].to_numpy(), n_d),
-        "sku_id": np.repeat(series["sku_id"].to_numpy(), n_d),
-        "date": np.tile(dates.to_numpy(), n_s),
-    })
-    panel = panel.merge(sales, on=KEY, how="left").merge(inv, on=KEY, how="left")
+    want_complete = bool(cfg["dataset"].get("complete_daily_panel") or tables.get("_complete_panel"))
+    used_complete = False
+
+    if want_complete and len(sales) == len(inv):
+        # Official TalentAP parquet is already a full store×SKU×day grid — avoid rebuilding it.
+        panel = sales.merge(inv, on=KEY, how="inner", copy=False)
+        if len(panel) != len(sales):
+            log.warning("complete_daily_panel set but sales/inventory keys differ after dedupe; "
+                        "falling back to full grid rebuild")
+        else:
+            series = (panel[["store_id", "sku_id"]].drop_duplicates()
+                      .sort_values(["store_id", "sku_id"]).reset_index(drop=True))
+            n_s, n_d = len(series), len(dates)
+            sid = series.reset_index().rename(columns={"index": "series_id"})
+            panel = panel.merge(sid, on=["store_id", "sku_id"], how="left")
+            panel = panel.sort_values(["series_id", "date"], kind="stable").reset_index(drop=True)
+            panel["series_id"] = panel["series_id"].astype(np.int32)
+            used_complete = True
+
+    if not used_complete:
+        series = (pd.concat([sales[["store_id", "sku_id"]], inv[["store_id", "sku_id"]]])
+                  .drop_duplicates().sort_values(["store_id", "sku_id"]).reset_index(drop=True))
+        n_s, n_d = len(series), len(dates)
+        panel = pd.DataFrame({
+            "store_id": np.repeat(series["store_id"].to_numpy(), n_d),
+            "sku_id": np.repeat(series["sku_id"].to_numpy(), n_d),
+            "date": np.tile(dates.to_numpy(), n_s),
+        })
+        panel = panel.merge(sales, on=KEY, how="left").merge(inv, on=KEY, how="left")
+        panel["series_id"] = np.repeat(np.arange(n_s), n_d).astype(np.int32)
 
     panel["sales_observed"] = panel["units_sold"].notna() & (panel["units_sold"] >= 0)
     panel.loc[~panel["sales_observed"], "units_sold"] = np.nan
     panel["inventory_valid"] = panel["on_hand"].notna() & (panel["on_hand"] >= 0)
     panel.loc[~panel["inventory_valid"], "on_hand"] = np.nan
-
-    panel["series_id"] = np.repeat(np.arange(n_s), n_d).astype(np.int32)
     derive_stock_columns(panel, cfg)
 
     # promotions and holidays
-    promo = expand_promotions(tables.get("promotions"), series["store_id"].unique(), d0, d1)
-    panel = panel.merge(promo, on=KEY, how="left")
-    panel["promo_flag"] = panel["discount_pct"].notna()
-    panel["discount_pct"] = panel["discount_pct"].fillna(0.0)
+    # Official panel already carries on_promo; prefer that over expanding the calendar to
+    # daily rows (which can use several GB on the full TalentAP set).
+    if on_promo_map is not None and used_complete:
+        panel = panel.merge(on_promo_map, on=KEY, how="left")
+        from_flag = panel["on_promo"].fillna(0).astype(bool)
+        panel["promo_flag"] = from_flag
+        panel["discount_pct"] = np.where(from_flag, 0.15, 0.0)
+        panel = panel.drop(columns=["on_promo"])
+        log.info("Using on_promo from complete panel for promo_flag (calendar not day-expanded)")
+    else:
+        promo = expand_promotions(tables.get("promotions"), series["store_id"].unique(), d0, d1)
+        panel = panel.merge(promo, on=KEY, how="left")
+        if on_promo_map is not None:
+            panel = panel.merge(on_promo_map, on=KEY, how="left")
+            from_flag = panel["on_promo"].fillna(0).astype(bool)
+            panel["promo_flag"] = panel["discount_pct"].notna() | from_flag
+            miss = panel["discount_pct"].isna()
+            panel.loc[miss & from_flag, "discount_pct"] = 0.15
+            panel["discount_pct"] = panel["discount_pct"].fillna(0.0)
+            panel = panel.drop(columns=["on_promo"])
+        else:
+            panel["promo_flag"] = panel["discount_pct"].notna()
+            panel["discount_pct"] = panel["discount_pct"].fillna(0.0)
     hol = tables.get("holidays")
     hol_dates = set(pd.to_datetime(hol["date"]).dropna()) if hol is not None else set()
     hol_idx = pd.DatetimeIndex(sorted(hol_dates))
@@ -138,7 +182,7 @@ def build_panel(tables: dict, cfg: dict) -> pd.DataFrame:
     panel["category"] = panel["category"].fillna("Unknown")
     stores = tables.get("stores")
     if stores is not None:
-        cols = [c for c in ("store_id", "store_name", "format", "city_tier", "size_sqft", "city")
+        cols = [c for c in ("store_id", "store_name", "format", "city_tier", "size_sqft", "city", "state")
                 if c in stores.columns]
         panel = panel.merge(stores[cols].drop_duplicates("store_id"), on="store_id", how="left")
     if "store_name" not in panel.columns:
@@ -147,7 +191,7 @@ def build_panel(tables: dict, cfg: dict) -> pd.DataFrame:
 
     panel = panel.sort_values(["series_id", "date"], kind="stable").reset_index(drop=True)
     for c in ("store_id", "sku_id", "category", "product_name", "store_name", "brand", "subcategory", "pack_size",
-              "city", "format"):
+              "city", "state", "format"):
         if c in panel.columns:
             panel[c] = panel[c].astype("category")
     log.info("Panel built: %d rows (%d series x %d days); observed sales %.2f%%, valid inventory %.2f%%",

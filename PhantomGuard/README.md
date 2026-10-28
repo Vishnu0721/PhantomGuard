@@ -6,16 +6,16 @@ physical shelf check**. Each alert comes with a 0-100 risk score, plain-language
 and an estimate of the revenue at risk. A Streamlit dashboard and a SQLite audit log support the check
 itself.
 
-> **Data status.** The official challenge dataset and `evaluate.py` were not available while this was
-> built. Everything here runs on a **synthetic generator** that mirrors the brief. All generated records
-> are labelled synthetic, and every number quoted below is a **synthetic benchmark, not an official or
-> real-world result**. To switch to the real files, see "Using the official dataset".
+> **Data status.** The project uses the **official TalentAP R1 pack** in `data/raw/` with
+> `configs/real.yaml` (default) and root `evaluate.py`. Local synthetic CSVs were removed so they do
+> not duplicate the challenge data. The generator under `scripts/generate_synthetic.py` remains for
+> unit tests only. See "Using the official dataset".
 
 ## Quick start (Windows PowerShell)
 
-Needs Python 3.10 or newer (tested on 3.11). **Run every command from the `PhantomGuard` folder**, not from
-`D:\R1`. `requirements.txt`, `scripts/` and `app/` all live there, so commands run from the parent folder fail
-with "No such file or directory".
+Needs **Python 3.11** (tested). On this machine plain `python` often opens **3.12**, which does not have the
+project packages — always use `py -3.11` below. **Run every command from the `PhantomGuard` folder**, not from
+`D:\R1`.
 
 **Step 1 - go to the project folder**
 
@@ -23,38 +23,52 @@ with "No such file or directory".
 cd D:\R1\PhantomGuard
 ```
 
-**Step 2 - install the packages (first time only)**
+**Step 2 - install the packages into Python 3.11 (first time only)**
 
 ```powershell
-python -m pip install -r requirements.txt
+py -3.11 -m pip install -r requirements.txt
 ```
 
-**Step 3 - build the data and run the model (first time only, about 1 minute)**
+Check that imports work on the same interpreter:
 
 ```powershell
-python scripts/generate_synthetic.py      # 100 SKUs x 5 stores x 546 days -> data/synthetic/
-python scripts/run_pipeline.py            # validate -> features -> train -> score -> evaluate -> export
+py -3.11 -c "import numpy, pandas, streamlit; print('ok', numpy.__version__)"
 ```
 
-Skip this step if `data/processed/` already holds the pipeline output. Re-run it only after changing the
-code, the config or the data.
+**Step 3 - validate and run the model on the official pack**
+
+Put the TalentAP files in `data/raw/` if they are not already there (never edit them). Plan for roughly
+**10+ GB free RAM** (close Streamlit / other apps first).
+
+```powershell
+py -3.11 scripts/validate_data.py --config configs/real.yaml
+py -3.11 scripts/run_pipeline.py --config configs/real.yaml
+```
+
+Outputs land under `runs/official/`. Re-run only after changing the code, the config or the data files.
 
 **Step 4 - open the dashboard**
 
 ```powershell
-python -m streamlit run app/dashboard.py
+py -3.11 -m streamlit run app/dashboard.py
 ```
 
-The dashboard opens at <http://localhost:8501>. If it does not open by itself, paste that address into the
-browser. Use the left menu to move between the six pages. Press `Ctrl+C` in the terminal to stop it.
+Default config is `configs/real.yaml`. The dashboard opens at <http://localhost:8501>. If it does not open
+by itself, paste that address into the browser. Use the left menu to move between the six pages. Press
+`Ctrl+C` in the terminal to stop it.
 
-If port 8501 is busy, run `python -m streamlit run app/dashboard.py --server.port 8502` and open
-<http://localhost:8502>. If the dashboard says the pipeline output is missing, go back to Step 3.
+If port 8501 is busy:
+
+```powershell
+py -3.11 -m streamlit run app/dashboard.py --server.port 8502
+```
+
+then open <http://localhost:8502>. If the dashboard says the pipeline output is missing, go back to Step 3.
 
 **Optional - run the tests**
 
 ```powershell
-python -m pytest -q                       # 46 tests pass; 1 skipped until evaluate.py is supplied
+py -3.11 -m pytest -q
 ```
 
 ### Common problems
@@ -62,32 +76,19 @@ python -m pytest -q                       # 46 tests pass; 1 skipped until evalu
 | Message | Fix |
 |---|---|
 | `Could not open requirements file` | You are in the wrong folder. Run `cd D:\R1\PhantomGuard` first |
-| `'streamlit' is not recognized` | Use `python -m streamlit run app/dashboard.py` |
-| `ModuleNotFoundError: No module named ...` | Repeat Step 2 |
-| Dashboard shows no data | Repeat Step 3 |
+| `ModuleNotFoundError: No module named 'numpy'` (or streamlit, …) | Plain `python` is likely 3.12. Use `py -3.11 ...` and re-run Step 2 |
+| `'streamlit' is not recognized` | Use `py -3.11 -m streamlit run app/dashboard.py` |
+| Dashboard shows no data | Repeat Step 3 (official pipeline must finish under `runs/official/`) |
+| Out of memory on Step 3 | Free RAM (close other apps); do not run Streamlit at the same time |
 | Red buttons or colours | **⋮** menu → Settings → Theme → choose "Custom Theme" |
 | Old layout after an update | Stop the dashboard with `Ctrl+C` and start it again (Step 4) |
 
-### Larger datasets (optional)
+Other commands:
 
-Larger benchmark (400 x 10, about 3 minutes, peak about 2.4 GB RAM):
-
-```bash
-python scripts/generate_synthetic.py --config configs/synthetic_medium.yaml
-python scripts/run_pipeline.py --config configs/synthetic_medium.yaml
+```powershell
+py -3.11 scripts/export_predictions.py --config configs/real.yaml
+py -3.11 scripts/run_official_evaluator.py --config configs/real.yaml
 ```
-
-Full-size benchmark (800 x 25). `--full` writes to `data/synthetic_full/` and `runs/synthetic_full/`, so the
-small dataset is never overwritten. Estimated peak is 11-13 GB RAM; it has not been run on the 16 GB
-development machine yet, so no full-size results are reported.
-
-```bash
-python scripts/generate_synthetic.py --full
-python scripts/run_pipeline.py --config configs/synthetic_full.yaml
-```
-
-Other commands: `python scripts/validate_data.py`, `python scripts/export_predictions.py [--detector statistical]`,
-`python scripts/run_official_evaluator.py`.
 
 ## How it works
 
@@ -113,17 +114,12 @@ Other commands: `python scripts/validate_data.py`, `python scripts/export_predic
 - the item had at least one zero-sale day,
 - there is enough history.
 
-**Synthetic dataset.** `src/catalog.py` and `src/synthetic.py` build a retailer-style dataset (all rows `is_synthetic=1`):
-- **Item master:** SKU codes like `DAI0007`, 13-digit barcodes starting 890 (with a check digit), fictional
-  brands, 10 categories with subcategories, and real-looking pack sizes with matching MRPs and selling prices
-  (e.g. "Godavari Dairy Toned Milk 500 ml", MRP 28).
-- **Stores:** named localities in South and West Indian cities (e.g. `HYD101` Banjara Hills, Hyderabad), with
-  state, city tier, format (Hypermarket, Supermarket, Neighbourhood) and floor area.
-- **Assortment ranging:** smaller formats carry fewer items, while fast sellers are carried everywhere.
-- **Simulation:** daily demand, deliveries, shrinkage, receiving errors, cycle counts and data-quality issues
-  are simulated as before.
+**Official dataset (default).** TalentAP R1 files in `data/raw/`: Saffron Retail Group, 25 stores × 800 SKUs,
+2025-04-01 → 2026-09-30. See `docs/TALENTAP_PACK_README.md`. The pack is challenge-synthetic (fictional
+chain) but is the official evaluation set for this project.
 
-The brand names are made up and the data is not real.
+**Local generator (tests only).** `src/catalog.py` / `src/synthetic.py` can still build a tiny temporary
+dataset for pytest. Generated CSVs are not kept in `data/` alongside the official pack.
 
 **Dashboard layout.**
 - **Sidebar:** a narrow strip of page icons on the left. Moving the mouse over it opens the full menu
@@ -228,26 +224,31 @@ Hit rate by sales speed (medium set, hybrid): fast 0.755, medium 0.466, slow 0.3
 
 ## Using the official dataset
 
-1. Put the supplied files in `data/raw/` and never edit them. Copy the official `evaluate.py`, unchanged, to the project root.
-2. `copy configs\real_template.yaml configs\real.yaml`, then set:
-   - the column names and paths,
-   - `inventory_timing`,
-   - the split dates,
-   - `evaluation.official_evaluator_args` and the `export.columns` the evaluator expects.
-3. Leave `labels.hidden_eval_path: null` unless you are allowed to read those labels for offline evaluation.
-4. `python scripts/run_pipeline.py --config configs/real.yaml`, then
-   `python scripts/run_official_evaluator.py --config configs/real.yaml`.
-5. Set `PHANTOMGUARD_CONFIG=configs/real.yaml` in `.env` so the dashboard uses it.
+`configs/real.yaml` is already mapped to the TalentAP R1 pack (25 stores × 800 SKUs).
 
-Official results must be reported separately from the synthetic benchmarks above.
+1. Place the pack files in `data/raw/` (never edit them) and copy `evaluate.py` to the project root unchanged. A `SOURCE.txt` in `data/raw/` records the pack origin. Pack docs: `docs/TALENTAP_PACK_README.md`.
+2. Free enough RAM (plan ~10+ GB free; close Streamlit / other apps), then:
+   ```powershell
+   py -3.11 scripts/validate_data.py --config configs/real.yaml
+   py -3.11 scripts/run_pipeline.py --config configs/real.yaml
+   ```
+   Outputs go under `runs/official/`.
+3. Self-check on public labels (dev window), after exporting that period:
+   ```powershell
+   py -3.11 scripts/export_predictions.py --config configs/real.yaml --start 2026-06-04 --end 2026-09-02 --out outputs/submission/R1_predictions_dev.csv
+   py -3.11 scripts/run_official_evaluator.py --config configs/real.yaml --predictions outputs/submission/R1_predictions_dev.csv
+   ```
+   Hidden test labels are not in the pack; organisers score `submission/R1_predictions.csv` for 2026-09-03 → 2026-09-30.
+4. Default config is already `configs/real.yaml`; optional `.env` override with `PHANTOMGUARD_CONFIG`.
+
+Official / TalentAP scores must be reported from `evaluate.py`, not from old local-generator benchmarks.
 
 ## Limitations
 
-1. **No official data yet.** All performance numbers come from a simulator written for this project. Real
-   phantoms, assortment changes and data quirks will differ, so expect lower numbers on real data.
-2. **The official precision definition is unconfirmed.** Precision@20 is reported both as hits / alerts
-   issued and as hits / 20 until `evaluate.py` confirms which one applies. The export columns are also
-   configurable for the same reason.
+1. **Full official pipeline needs free RAM.** The ~8M-row panel is large; run it with Streamlit and other
+   heavy apps closed. Dashboard alerts appear only after `run_pipeline.py --config configs/real.yaml` finishes.
+2. **Official precision@20 is hits / 20** (see root `evaluate.py`). Internal reports may still show both
+   denominators for comparison.
 3. **Supervised training labels are synthetic injections.** The model can learn injection artefacts, and
    unlabelled real phantoms appear as negatives. Unreliable negatives are filtered, but the model is still
    weaker than the statistical detector on real (simulated) phantoms.
@@ -273,13 +274,12 @@ Official results must be reported separately from the synthetic benchmarks above
 ## Project layout
 
 ```
-configs/      synthetic.yaml, synthetic_medium.yaml, synthetic_full.yaml, real_template.yaml
+configs/      real.yaml (default), real_template.yaml, synthetic*.yaml (tests / optional)
 src/          pipeline modules (see table above)
-scripts/      generate_synthetic, validate_data, run_pipeline, export_predictions, run_official_evaluator
-app/          dashboard.py, views/ (six pages), components/ (incl. printable pick list), assets/ (logo)
-tests/        pytest suite (tiny synthetic dataset built in a temp folder)
-data/         synthetic/ (generated), processed/, app/audit.db
-reports/      data_validation.md, evaluation.md, daily_precision_test.csv, injected_episodes.csv
-outputs/      submission/predictions_for_evaluator.csv, predictions/, daily_alerts_example.csv
-models/       demand_state.pkl, supervised.pkl, metadata.json
+scripts/      validate_data, run_pipeline, export_predictions, run_official_evaluator, generate_synthetic
+app/          dashboard.py, views/ (six pages), components/, assets/
+tests/        pytest suite (tiny temp synthetic built in-memory, not under data/)
+data/raw/     official TalentAP files (never edit)
+runs/official/  processed panel, models, reports, submission outputs for the official pack
+evaluate.py   official TalentAP scorer (unchanged)
 ```

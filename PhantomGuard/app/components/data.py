@@ -49,8 +49,8 @@ def load_meta() -> dict:
 def _load_alerts(path: str, mtime: float) -> pd.DataFrame:
     df = pd.read_parquet(path)
     df["date"] = pd.to_datetime(df["date"])
-    for c in ("store_id", "sku_id", "product_name", "category", "velocity_band", "store_name", "city", "format",
-              "brand", "subcategory", "pack_size", "possible_cause_label"):
+    for c in ("store_id", "sku_id", "product_name", "category", "velocity_band", "store_name", "city", "state",
+              "format", "brand", "subcategory", "pack_size", "possible_cause_label"):
         if c in df.columns:
             df[c] = df[c].astype(str).replace({"nan": ""})
     return df
@@ -117,12 +117,30 @@ def load_peers(sku_id: str) -> pd.DataFrame:
 @st.cache_data(show_spinner=False)
 def _sku_index(path: str, mtime: float) -> pd.DataFrame:
     cols = set(duckdb.execute(f"SELECT * FROM read_parquet('{path}') LIMIT 0").df().columns)
-    opt = [c for c in ("store_name", "city", "brand", "pack_size") if c in cols]
+    opt = [c for c in ("store_name", "city", "state", "brand", "pack_size") if c in cols]
     extra = "".join(f", CAST({c} AS VARCHAR) AS {c}" for c in opt)
     q = (f"SELECT DISTINCT CAST(store_id AS VARCHAR) AS store_id, CAST(sku_id AS VARCHAR) AS sku_id, "
          f"CAST(product_name AS VARCHAR) AS product_name, CAST(category AS VARCHAR) AS category{extra} "
          f"FROM read_parquet('{path}') ORDER BY store_id, sku_id")
     return duckdb.execute(q).df()
+
+
+@st.cache_data(show_spinner=False)
+def load_store_master() -> pd.DataFrame:
+    """Store master with city and state when the dataset supplies them."""
+    from src.data_loader import load_table
+    try:
+        df = load_table(get_config(), "stores")
+    except Exception:
+        return pd.DataFrame()
+    if df is None or df.empty:
+        return pd.DataFrame()
+    df = df.copy()
+    df["store_id"] = df["store_id"].astype(str)
+    for c in ("store_name", "city", "state", "format"):
+        if c in df.columns:
+            df[c] = df[c].astype(str).replace({"nan": ""})
+    return df.drop_duplicates("store_id")
 
 
 @st.cache_data(show_spinner=False)

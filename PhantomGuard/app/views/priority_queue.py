@@ -19,7 +19,9 @@ if not pipeline_ready():
 meta, alerts, cfg = load_meta(), load_alerts(), get_config()
 cur = cfg["revenue"]["currency"]
 day = pd.Timestamp(st.session_state.get("pg_date", alerts["date"].max()))
-setup_page("Daily Priority Queue", f"Up to {meta['top_k']} shelf checks per store, highest rank score first.",
+setup_page("Daily Priority Queue",
+           f"Up to {meta['top_k']} products per store, ordered by rank score (highest first). "
+           f"Pick a row to see why it was flagged.",
            meta, day)
 today = alerts[alerts["date"] == day].copy()
 if today.empty:
@@ -113,7 +115,7 @@ with detail_col, st.container(key="card_detail"):
             f'<div><span>Days no sale</span><b>{int(a["zero_streak"])}</b></div>'
             f'<div><span>At risk 7d</span><b>{money(a["recoverable_next_h"], cur)}</b></div></div>',
             unsafe_allow_html=True)
-        section("Why it was flagged")
+        section("Why this row is on the list", "Plain reasons, in the same order as the score")
         st.markdown(reasons_html(a["reasons"], a["caveats"]), unsafe_allow_html=True)
         st.markdown(f'<div class="pg-item-meta" style="margin-top:8px">Possible cause: <b>{html.escape(a["cause"])}'
                     f'</b> (unconfirmed)</div>', unsafe_allow_html=True)

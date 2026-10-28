@@ -18,8 +18,16 @@ if not pipeline_ready():
 meta, alerts, cfg = load_meta(), load_alerts(), get_config()
 cur, rev = cfg["revenue"]["currency"], cfg["revenue"]
 k = int(meta["top_k"])
-setup_page("Savings Calculator", "What finding phantoms early could be worth to a chain in a year. "
-           "Every figure is an estimate built from the assumptions on the left.", meta)
+setup_page(
+    "Savings Calculator",
+    "Annual estimate of margin protected when phantoms are found early across the chain’s stores. "
+    "Every figure comes from the assumptions on the left — not from another marketplace or platform.",
+    meta,
+)
+st.caption(
+    "Demand differs by store (see SKU Investigation). This page scales that pattern to a full year and "
+    "subtracts the cost of the daily checks. It is not a Flipkart-style product recommender."
+)
 
 # ---- presets -------------------------------------------------------------------------------------------
 SLIDE = {"pairs": 20000, "stores": 25, "rate": 3.0, "ep_len": 21.0, "caught_len": 21.0, "recall": 60.0,
@@ -149,20 +157,36 @@ with right:
         f"after {money(out['cost'], cur)} checking" + (f"<br>{ret:.1f}× the checking cost" if ret else ""), accent=True)
     st.write("")
     with st.container(key="card_bridge"):
-        section("From sales saved to net saving", "estimate, per year")
-        fig = go.Figure(go.Waterfall(
-            x=["Margin on sales saved", "Checking cost", "Net saving"], measure=["relative", "relative", "total"],
-            y=[out["gross"] / scale, -out["cost"] / scale, 0], text=[money(out["gross"], cur), "-" + money(out["cost"], cur),
-                                                     money(out["net"], cur)], textposition="outside",
-            increasing=dict(marker=dict(color=COLORS["blue"])), decreasing=dict(marker=dict(color=COLORS["amber"])),
-            totals=dict(marker=dict(color=COLORS["green"] if out["net"] >= 0 else COLORS["red"])),
-            connector=dict(line=dict(color="#CBD5E1")),
-            hovertemplate="%{x}<br>%{text}<extra></extra>"))
-        top = max(out["gross"], out["net"], 1.0) / scale
-        lo = min(out["net"], 0.0) / scale
-        fig.update_layout(height=270, yaxis=dict(**axis_money, range=[lo * 1.2, top * 1.18]), showlegend=False,
-                          margin=dict(t=24), bargap=0.45)
+        section("Where the margin goes", "Money flow across the chain — not a marketplace chart")
+        gross = max(float(out["gross"]), 1.0)
+        spent = max(float(out["cost"]), 0.0)
+        to_cost = min(spent, gross)
+        to_net = max(gross - to_cost, 0.0)
+        # Sankey: one rupee pool splits into checking cost vs net saving. No Play button.
+        fig = go.Figure(go.Sankey(
+            arrangement="snap",
+            node=dict(
+                pad=18, thickness=16,
+                label=["Margin on sales saved", "Checking cost", "Net saving kept"],
+                color=[COLORS["blue"], COLORS["amber"],
+                       COLORS["green"] if out["net"] >= 0 else COLORS["red"]],
+                hovertemplate="%{label}<extra></extra>",
+            ),
+            link=dict(
+                source=[0, 0], target=[1, 2],
+                value=[max(to_cost / scale, 1e-9), max(to_net / scale, 1e-9)],
+                color=["rgba(202,138,4,0.35)", "rgba(16,185,129,0.35)"],
+                customdata=[money(to_cost, cur), money(out["net"], cur)],
+                hovertemplate="%{customdata} · %{target.label}<extra></extra>",
+            ),
+        ))
+        fig.update_layout(height=300, margin=dict(t=12, b=12, l=8, r=8))
         st.plotly_chart(fig, width="stretch", config={"displayModeBar": False})
+        st.caption(
+            f"Of {money(out['gross'], cur)} margin protected, checking takes "
+            f"**{money(out['cost'], cur)}** and **{money(out['net'], cur)}** remains as net saving. "
+            f"The arithmetic is the same as before — only the picture changed."
+        )
     st.write("")
     with st.container(key="card_sens"):
         be_text = (f"break-even at {breakeven:.0f}% caught" if breakeven is not None and breakeven <= 100

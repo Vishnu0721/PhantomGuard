@@ -25,6 +25,9 @@ def load_hidden_labels(cfg: dict) -> pd.DataFrame | None:
         lab[c] = lab[c].astype(str)
     if "is_phantom" in lab.columns:
         lab = lab[lab["is_phantom"].astype(int) == 1]
+    elif "label_type" in lab.columns:
+        # Official TalentAP truth: phantom + misplaced are hits; delisted is a decoy.
+        lab = lab[lab["label_type"].astype(str).isin(["phantom", "misplaced"])]
     return lab[KEY].drop_duplicates()
 
 

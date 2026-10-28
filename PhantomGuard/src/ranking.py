@@ -20,7 +20,7 @@ CHAIN_PEER_MAX = 0.4
 # Same cut as closure.zero_share_threshold. A store this quiet is not given a shelf list.
 STORE_SILENT_SHARE = 0.7
 
-BASE_COLS = ["date", "store_id", "store_name", "city", "format", "sku_id", "product_name", "brand", "category",
+BASE_COLS = ["date", "store_id", "store_name", "city", "state", "format", "sku_id", "product_name", "brand", "category",
              "subcategory", "pack_size", "unit_price", "on_hand", "units_sold",
              "zero_streak", "streak_start_date", "expected_units", "expected_units_in_streak", "surprise",
              "base_rate", "velocity_band", "peer_ratio_7", "store_zero_share", "trend_ratio",
