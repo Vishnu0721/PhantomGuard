@@ -1,4 +1,4 @@
-﻿from __future__ import annotations
+from __future__ import annotations
 
 import numpy as np
 import pandas as pd
@@ -6,9 +6,13 @@ import plotly.express as px
 import plotly.graph_objects as go
 import streamlit as st
 
+from components.access import require_authentication, require_page
 from components.data import (get_config, get_paths, load_eval_freshness, load_meta, load_public_dev_score,
                              load_report_csv, pipeline_ready)
 from components.ui import COLORS, DETECTOR_COLORS, footnote, kpi, no_data_message, section, setup_page
+
+user = require_authentication()
+require_page(user, "model_evaluation")
 
 if not pipeline_ready():
     setup_page("Model Evaluation")
@@ -98,6 +102,31 @@ with tab1:
                 f"{dev_score.get('n_hits')} / {dev_score.get('n_positive_rows_in_truth')}")
             kpi(c4, "Episode recall", f"{100 * float(dev_score.get('episode_recall') or 0):.1f}%",
                 f"delisted {float(dev_score.get('share_of_flags_on_delisted_decoys') or 0):.2%}")
+            # P1 — shortlist trust (from score_dev_window extras or snapshot)
+            sl = dev_score.get("shortlist_precision") or {}
+            p5, p8 = sl.get("precision_at_5"), sl.get("precision_at_8")
+            if p5 is not None or p8 is not None:
+                s1, s2, s3 = st.columns(3)
+                kpi(s1, "Precision@5", f"{100 * float(p5):.1f}%" if p5 is not None else "—",
+                    "top of list · local")
+                kpi(s2, "Precision@8", f"{100 * float(p8):.1f}%" if p8 is not None else "—",
+                    "shortlist trust")
+                kpi(s3, "Precision@20", f"{100 * p20:.1f}%", "official primary")
+                st.caption(
+                    "P@5 / P@8 are local shortlist diagnostics (same list, rank≤cutoff). "
+                    "Official competition metric remains Precision@20."
+                )
+            # Floor audit precision when inspections exist
+            from components.data import get_audit_store
+            from src.ops_metrics import summarize_ops_value
+            ops = summarize_ops_value(get_audit_store().all())
+            if ops.get("available") and ops.get("audit_precision") is not None:
+                st.caption(
+                    f"Floor audit precision (inspections): **{100 * float(ops['audit_precision']):.1f}%** "
+                    f"· {ops.get('n_audits', 0)} audits — separate from TalentAP P@20."
+                )
+            elif not ops.get("available"):
+                st.caption("Floor audit precision: no Physical Inspection audits yet.")
             compare = pd.DataFrame({
                 "Reference": ["Pack baseline", "PhantomGuard", "Ceiling"],
                 "Precision@20": [base, p20, float(ceil) if ceil is not None else np.nan],

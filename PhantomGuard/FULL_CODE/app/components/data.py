@@ -13,8 +13,14 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from src.adjustment_proposals import AdjustmentProposalStore  # noqa: E402
 from src.audit_service import AuditStore  # noqa: E402
+from src.auth import IdentityStore  # noqa: E402
+from src.case_service import CaseStore  # noqa: E402
 from src.config import Paths, load_config, resolve  # noqa: E402
+from src.dual_count import DualCountStore  # noqa: E402
+from src.escalation import EscalationStore  # noqa: E402
+from src.loss_review import LossReviewStore  # noqa: E402
 from src.opportunity_decisions import OpportunityDecisionStore  # noqa: E402
 from src.utils import read_json  # noqa: E402
 
@@ -39,6 +45,56 @@ def get_opportunity_store() -> OpportunityDecisionStore:
     return OpportunityDecisionStore(resolve(get_config()["app"]["audit_db"]))
 
 
+@st.cache_resource
+def get_identity_store() -> IdentityStore:
+    """Auth DB is separate from inspection audits (Phase 0)."""
+    cfg = get_config()
+    app = cfg.get("app") or {}
+    auth_path = app.get("auth_db") or str(Path(app["audit_db"]).with_name("auth.db"))
+    ops = cfg.get("ops") or {}
+    return IdentityStore(
+        resolve(auth_path),
+        session_hours=int(ops.get("session_hours", 8)),
+        max_failures=int(ops.get("login_max_failures", 5)),
+        lockout_minutes=int(ops.get("login_lockout_minutes", 15)),
+    )
+
+
+@st.cache_resource
+def get_case_store() -> CaseStore:
+    """Cases live beside audits (new tables only — never rewrite audit history)."""
+    cfg = get_config()
+    ops = cfg.get("ops") or {}
+    return CaseStore(
+        resolve(cfg["app"]["audit_db"]),
+        sla_hours=float(ops.get("sla_hours", 24)),
+    )
+
+
+@st.cache_resource
+def get_loss_review_store() -> LossReviewStore:
+    """Append-only LP decisions — never mutates inspection audit rows."""
+    return LossReviewStore(resolve(get_config()["app"]["audit_db"]))
+
+
+@st.cache_resource
+def get_dual_count_store() -> DualCountStore:
+    return DualCountStore(resolve(get_config()["app"]["audit_db"]))
+
+
+@st.cache_resource
+def get_adjustment_store() -> AdjustmentProposalStore:
+    paths = get_paths()
+    return AdjustmentProposalStore(
+        resolve(get_config()["app"]["audit_db"]),
+        erp_sink=paths.reports / "erp_stub_log.jsonl",
+    )
+
+
+@st.cache_resource
+def get_escalation_store() -> EscalationStore:
+    return EscalationStore(resolve(get_config()["app"]["audit_db"]))
+
 def _mtime(path: Path) -> float:
     return path.stat().st_mtime if path.exists() else 0.0
 
@@ -53,22 +109,46 @@ def load_meta() -> dict:
     return _load_meta(str(p), _mtime(p))
 
 
-@st.cache_data(show_spinner="Loading alerts...")
-def _load_alerts(path: str, mtime: float) -> pd.DataFrame:
+@st.cache_resource(show_spinner="Loading alerts...")
+def _load_alerts_resource(path: str, mtime: float) -> pd.DataFrame:
+    """Load + quarantine-tag once per file mtime.
+
+    Uses cache_resource (not cache_data): cache_data deep-copies ~260k×55 on every
+    page navigation, which made the app feel stuck between pages.
+    Callers must treat the frame as read-only (or .copy() before mutating).
+    """
     df = pd.read_parquet(path)
     df["date"] = pd.to_datetime(df["date"])
     for c in ("store_id", "sku_id", "product_name", "category", "velocity_band", "store_name", "city", "state",
               "format", "brand", "subcategory", "pack_size", "possible_cause_label"):
         if c in df.columns:
             df[c] = df[c].astype(str).replace({"nan": ""})
-    return df
+    from src.quarantine import tag_alert_lanes
+    return tag_alert_lanes(df)
 
 
 def load_alerts() -> pd.DataFrame:
     p = get_paths().processed / "alerts.parquet"
     if not p.exists():
         return pd.DataFrame()
-    return _load_alerts(str(p), _mtime(p))
+    return _load_alerts_resource(str(p), _mtime(p))
+
+
+@st.cache_resource(show_spinner=False)
+def _alert_sidebar_index(path: str, mtime: float) -> pd.DataFrame:
+    """Lightweight date/store index for the sidebar."""
+    df = pd.read_parquet(path, columns=["date", "store_id"])
+    df["date"] = pd.to_datetime(df["date"])
+    df["store_id"] = df["store_id"].astype(str)
+    return df
+
+
+def load_alert_sidebar_index() -> pd.DataFrame:
+    """Date + store_id only — dashboard sidebar must not materialize full alerts."""
+    p = get_paths().processed / "alerts.parquet"
+    if not p.exists():
+        return pd.DataFrame(columns=["date", "store_id"])
+    return _alert_sidebar_index(str(p), _mtime(p))
 
 
 @st.cache_data(show_spinner=False)
@@ -425,12 +505,23 @@ def load_public_dev_score() -> dict:
     import json
 
     live = get_paths().reports / "official_score_dev.json"
+    full = get_paths().reports / "official_score_dev_full.json"
     if live.exists():
         try:
             data = json.loads(live.read_text(encoding="utf-8"))
             data["_source"] = "live"
             data["_path"] = str(live)
             data.setdefault("baseline_dev_p20_approx", 0.4)
+            # P1 shortlist metrics live on the full bundle extras
+            if full.exists():
+                try:
+                    extras = (json.loads(full.read_text(encoding="utf-8")) or {}).get("extras") or {}
+                    if extras.get("shortlist_precision"):
+                        data["shortlist_precision"] = extras["shortlist_precision"]
+                    if extras.get("experiment_id"):
+                        data["experiment_id"] = extras["experiment_id"]
+                except Exception:
+                    pass
             return data
         except Exception:
             pass

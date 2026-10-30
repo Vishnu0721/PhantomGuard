@@ -95,13 +95,19 @@ def test_revenue_formula_and_incident_dedup():
     assert s["inspection_hours"] == pytest.approx(3 * 3 / 60)
 
 
+def _rec(db, **kw):
+    kw.setdefault("inspector", "Tester")
+    kw.setdefault("inspector_user_id", "user-test-1")
+    return db.record(**kw)
+
+
 def test_audit_store_roundtrip(tmp_path):
     db = AuditStore(tmp_path / "a.db")
-    db.record(alert_date="2025-01-02", store_id="S1", sku_id="A", outcome=OUTCOMES[0], alert_rank=1, risk_score=90,
-              action_taken=ACTIONS[1], follow_up_needed=True)
-    db.record(alert_date="2025-01-02", store_id="S1", sku_id="B", outcome=OUTCOMES[1], action_taken=ACTIONS[4])
-    db.record(alert_date="2025-01-02", store_id="S1", sku_id="C", outcome="Could not inspect")
-    db.record(alert_date="2025-01-02", store_id="S1", sku_id="B", outcome=OUTCOMES[0])   # correction
+    _rec(db, alert_date="2025-01-02", store_id="S1", sku_id="A", outcome=OUTCOMES[0], alert_rank=1, risk_score=90,
+         action_taken=ACTIONS[1], follow_up_needed=True)
+    _rec(db, alert_date="2025-01-02", store_id="S1", sku_id="B", outcome=OUTCOMES[1], action_taken=ACTIONS[4])
+    _rec(db, alert_date="2025-01-02", store_id="S1", sku_id="C", outcome="Could not inspect")
+    _rec(db, alert_date="2025-01-02", store_id="S1", sku_id="B", outcome=OUTCOMES[0])   # correction
     s = db.summary()
     assert s["audits"] == 3 and s["inspected"] == 2 and s["confirmed"] == 2
     assert s["audit_precision"] == pytest.approx(1.0)
@@ -129,8 +135,8 @@ def test_audit_store_migrates_old_db(tmp_path):
             (OUTCOMES[0],),
         )
     db = AuditStore(path)
-    rid = db.record(alert_date="2025-01-02", store_id="S1", sku_id="B", outcome=OUTCOMES[1],
-                    action_taken=ACTIONS[0], follow_up_needed=False)
+    rid = _rec(db, alert_date="2025-01-02", store_id="S1", sku_id="B", outcome=OUTCOMES[1],
+               action_taken=ACTIONS[0], follow_up_needed=False)
     assert rid >= 1
     assert "action_taken" in db.all().columns
 
@@ -159,11 +165,14 @@ def test_verified_impact_requires_counts_and_never_invents_zero():
 def test_audit_store_rejects_bad_input(tmp_path):
     db = AuditStore(tmp_path / "a.db")
     with pytest.raises(ValueError):
-        db.record(alert_date="2025-01-02", store_id="S1", sku_id="A", outcome="made up")
+        _rec(db, alert_date="2025-01-02", store_id="S1", sku_id="A", outcome="made up")
     with pytest.raises(ValueError):
-        db.record(alert_date="2025-01-02", store_id="S1", sku_id="A", outcome=OUTCOMES[0], units_found=-1)
+        _rec(db, alert_date="2025-01-02", store_id="S1", sku_id="A", outcome=OUTCOMES[0], units_found=-1)
     with pytest.raises(ValueError):
-        db.record(alert_date="2025-01-02", store_id="S1", sku_id="A", outcome=OUTCOMES[0], action_taken="made up")
+        _rec(db, alert_date="2025-01-02", store_id="S1", sku_id="A", outcome=OUTCOMES[0], action_taken="made up")
+    with pytest.raises(PermissionError):
+        db.record(alert_date="2025-01-02", store_id="S1", sku_id="A", outcome=OUTCOMES[0],
+                  inspector="Anon")  # missing inspector_user_id
     # SQL-looking text is stored verbatim, not executed
-    db.record(alert_date="2025-01-02", store_id="S1", sku_id="A'; DROP TABLE audits;--", outcome=OUTCOMES[0])
+    _rec(db, alert_date="2025-01-02", store_id="S1", sku_id="A'; DROP TABLE audits;--", outcome=OUTCOMES[0])
     assert len(db.all()) == 1

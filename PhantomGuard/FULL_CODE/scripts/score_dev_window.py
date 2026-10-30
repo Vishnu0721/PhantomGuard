@@ -21,6 +21,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from src.anomaly_detection import apply_hybrid_weight, resolve_hybrid_weight  # noqa: E402
 from src.config import Paths, data_path, load_config, resolve  # noqa: E402
 from src.pipeline import export_predictions  # noqa: E402
 from src.ranking import day_to_day_overlap, ensure_k_per_store_day, rank_top_k  # noqa: E402
@@ -145,6 +146,21 @@ def _write_report(paths: Paths, score: dict, extras: dict) -> Path:
         f"- Submitted rows scored: {score.get('n_submitted_rows_scored')}",
         f"- Hits: {score.get('n_hits')} of {score.get('n_positive_rows_in_truth')} positive rows",
         "",
+        "## Shortlist trust (P1 local)",
+        "",
+        "Mean hits/cutoff over store-days using `rank <= cutoff` on the same Top-20 list. "
+        "Not a second official evaluate.py run.",
+        "",
+        "| Cutoff | Precision |",
+        "|---|---:|",
+    ]
+    sl = extras.get("shortlist_precision") or {}
+    for c in (5, 8, 20):
+        lines.append(f"| Precision@{c} | {sl.get(f'precision_at_{c}')} |")
+    lines += [
+        "",
+        f"Experiment ID: `{extras.get('experiment_id', 'n/a')}`",
+        "",
         "## Confidence column",
         "",
         "CSV `confidence` is **risk_score / 100** (ordering scale for `evaluate.py`), "
@@ -185,7 +201,46 @@ def _write_report(paths: Paths, score: dict, extras: dict) -> Path:
         lines.append(fair.get("note", ""))
     else:
         lines.append(f"Not available: {fair.get('reason', 'n/a')}")
+
+    ep = extras.get("episode_timing") or {}
+    lines += ["", "## Episode timing (Phase 3 local diagnostic)", ""]
+    if ep.get("available"):
+        lines += [
+            f"- Episodes: {ep['n_episodes']:,} · detected {ep['n_detected']:,} · missed {ep['n_missed']:,}",
+            f"- Episode recall: {ep['episode_recall']:.4f}",
+            f"- Early catch (delay ≤ {ep['early_max_delay_days']}d) share of all: {ep['share_early_of_all']:.4f}",
+            f"- Late catch share of all: {ep['share_late_of_all']:.4f}",
+            f"- Median detection delay (detected only): {ep['detection_delay_median_days']}",
+            f"- {ep.get('note', '')}",
+            "",
+        ]
+    else:
+        lines += [f"Not available: {ep.get('reason', 'n/a')}", ""]
+
+    ts = extras.get("time_slices") or {}
+    lines += ["## Time-window slices (Phase 3)", ""]
+    if ts.get("available"):
+        lines += ["| Slice | Start | End | P@K (local) | Episode recall | Alerts |",
+                  "|---:|---|---|---:|---:|---:|"]
+        for row in ts.get("slices") or []:
+            p20 = row.get("precision_at_k_fixed_k")
+            er = row.get("event_recall")
+            lines.append(
+                f"| {row['slice']} | {row['start']} | {row['end']} | "
+                f"{'—' if p20 is None else f'{p20:.4f}'} | "
+                f"{'—' if er is None else f'{er:.4f}'} | {row.get('alerts', 0)} |"
+            )
+        lines += ["", ts.get("note", ""), ""]
+    else:
+        lines += [f"Not available: {ts.get('reason', 'n/a')}", ""]
+
+    lp = extras.get("list_priority") or {}
     lines += [
+        "## List priority (Phase 1–2)",
+        "",
+        f"- Enabled: **{bool(lp.get('enabled'))}**",
+        "- Soft multipliers only (early urgency / promo boost / slow demote). "
+        "Missing sales are never treated as zero.",
         "",
         "## Revenue disclaimer",
         "",
@@ -213,14 +268,28 @@ def main() -> None:
 
     det = meta["primary_detector"]
     fill = bool(cfg["ranking"].get("fill_short_lists", True))
+    list_prio = (cfg.get("ranking") or {}).get("list_priority")
+    list_strata = (cfg.get("ranking") or {}).get("list_strata")
+    hybrid_w = resolve_hybrid_weight(cfg, meta)
     p = pd.read_parquet(paths.scored_panel)
     start, end = pd.Timestamp(args.start), pd.Timestamp(args.end)
     p = p[(p["date"] >= start) & (p["date"] <= end)]
+    # Phase 5: allow config/meta hybrid weight without rebuilding the panel (uses existing risks).
+    if det == "hybrid" and "risk_supervised" in p.columns and "risk_statistical" in p.columns:
+        p = apply_hybrid_weight(p, hybrid_w)
     k = int(cfg["ranking"]["top_k"])
-    alerts = rank_top_k(p, det, k, fill_short_lists=fill)
+    fp_demote = (cfg.get("ranking") or {}).get("fp_demote")
+    alerts = rank_top_k(p, det, k, fill_short_lists=fill, list_priority_cfg=list_prio,
+                        list_strata_cfg=list_strata, fp_demote_cfg=fp_demote)
     alerts = ensure_k_per_store_day(
         alerts, p, det, k, p["date"].unique(), p["store_id"].astype(str).unique(),
     )
+    from src.protected_shortlist import maybe_apply_protected_shortlist  # noqa: E402
+    alerts, gate = maybe_apply_protected_shortlist(
+        alerts, cfg, root=Path(__file__).resolve().parents[1],
+    )
+    if gate is not None:
+        print(f"Protected shortlist applied (unchanged_order={gate.get('unchanged_order')}).")
     out = paths.root / args.out if not Path(args.out).is_absolute() else Path(args.out)
     export_cfg = dict(cfg)
     export_cfg["export"] = {
@@ -263,13 +332,43 @@ def main() -> None:
         "Early stopping / class-weight use injection labels on val only; "
         "public labels do not mark validation rows."
     )
+    # Phase 3 — local episode timing + time thirds (same alerts; not a second official CLI run).
+    from src.evaluation import (
+        episode_timing_breakdown,
+        precision_at_rank_cutoffs,
+        time_window_precision_slices,
+    )
+
+    truth_df = pd.read_csv(truth)
+    truth_df["date"] = pd.to_datetime(truth_df["date"])
+    for c in ("store_id", "sku_id"):
+        truth_df[c] = truth_df[c].astype(str)
+    if "label_type" in truth_df.columns:
+        truth_df = truth_df[truth_df["label_type"].astype(str).isin(["phantom", "misplaced"])]
+    truth_df = truth_df[["date", "store_id", "sku_id"]].drop_duplicates()
+    episode_diag = episode_timing_breakdown(alerts, truth_df, early_max_delay_days=1)
+    time_slices = time_window_precision_slices(alerts, truth_df, k, n_slices=3)
+    # P1 — shortlist trust (local; official primary remains precision@20).
+    shortlist = precision_at_rank_cutoffs(alerts, truth_df, cutoffs=(5, 8, 20))
     extras = {
         "leakage_protocol": leakage,
         "list_behavior": day_to_day_overlap(alerts),
         "fairness": _fairness_slices(score, data_path(cfg, "stores")),
         "baseline_dev_p20_approx": BASELINE_DEV_P20,
         "fill_short_lists": fill,
+        "list_priority": list_prio or {"enabled": False},
+        "list_strata": list_strata or {"enabled": False},
+        "hybrid_supervised_weight": hybrid_w,
         "n_alert_rows": int(len(alerts)),
+        "episode_timing": episode_diag,
+        "time_slices": time_slices,
+        "shortlist_precision": shortlist,
+        "experiment_id": "E0_baseline_pre_E1_retrain",
+        "phase5_note": (
+            "New supervised features / LambdaRank need a full train. Hybrid weight alone can be "
+            "A/B'd here via ranking.hybrid_supervised_weight without rebuilding the panel; do not "
+            "pick that weight from this public-dev score (leakage)."
+        ),
     }
     bundle = {**score, "extras": extras}
     write_json(bundle, paths.reports / "official_score_dev_full.json")

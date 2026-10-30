@@ -1,0 +1,223 @@
+output_root: runs/official
+dataset:
+  name: talentap-official
+  is_synthetic: false
+  base_dir: data/raw
+  complete_daily_panel: true
+  files:
+    panel:
+      path: daily_sales_inventory.parquet
+      columns:
+        date: date
+        store_id: store_id
+        sku_id: sku_id
+        units_sold: units_sold
+        on_hand: on_hand_eod
+        on_promo: on_promo
+    sales:
+      path: daily_sales_inventory.parquet
+      columns:
+        date: date
+        store_id: store_id
+        sku_id: sku_id
+        units_sold: units_sold
+        on_promo: on_promo
+    inventory:
+      path: daily_sales_inventory.parquet
+      columns:
+        date: date
+        store_id: store_id
+        sku_id: sku_id
+        on_hand: on_hand_eod
+    promotions:
+      path: promotion_calendar.csv
+      format: official_calendar
+      columns:
+        start_date: start_date
+        end_date: end_date
+        discount_pct: discount_pct
+        scope_level: scope_level
+        scope_value: scope_value
+        store_scope: store_scope
+        store_scope_value: store_scope_value
+    holidays:
+      path: holiday_calendar.csv
+      columns:
+        date: date
+        holiday_name: holiday_name
+    stores:
+      path: store_master.csv
+      columns:
+        store_id: store_id
+        store_name: store_name
+        city: city
+        state: state
+        city_tier: city_tier
+        format: format
+        size_sqft: size_sqft
+        region: region
+        label_split: label_split
+    products:
+      path: sku_master.csv
+      columns:
+        sku_id: sku_id
+        product_name: sku_name
+        brand: brand
+        category: category
+        subcategory: sub_category
+        pack_size: pack_size
+        unit_price: unit_price_inr
+  inventory_timing: end_of_day
+  duplicate_policy: first
+  labels:
+    hidden_eval_path: null
+    training_labels_path: dev_truth.csv
+    synthetic_events_path: null
+splits:
+  train_end: '2026-06-03'
+  val_end: '2026-09-02'
+  test_end: '2026-09-30'
+  warmup_days: 28
+eligibility:
+  min_on_hand: 1
+  require_sales_observed: true
+  candidate_min_zero_streak: 1
+features:
+  inventory_pack: false
+  demand_pack: false
+  peer_pack: true
+demand:
+  model: auto
+  base_window_days: 56
+  min_history_days: 7
+  min_expected: 0.001
+  slow_mover_rate: 0.3
+  fast_mover_rate: 2.0
+  lgbm_max_train_rows: 1500000
+closure:
+  min_fast_skus: 5
+  zero_share_threshold: 0.7
+ranking:
+  top_k: 20
+  primary_detector: hybrid
+  quarantine_affects_submission: false
+  fill_short_lists: true
+  hybrid_supervised_weight: null
+  list_strata:
+    enabled: true
+    safe_slots: 16
+    early_slots: 4
+    early:
+      min_streak: 1
+      max_streak: 2
+      min_surprise: 2.2
+      min_base_rate: 1.0
+      velocity_bands:
+      - fast
+      - medium
+      require_preferred_shelf: true
+      prefer_promo: true
+      min_score_ratio_vs_safe_tail: 0.92
+  protected_shortlist:
+    enabled: false
+    protect_k: 8
+    baseline_top8_csv: reports/e0_freeze/LATEST/e0_top8_skus.csv
+  fp_demote:
+    enabled: true
+    min_peer_ratio_7: 0.85
+    min_stock_unchanged_days: 10
+    min_zero_streak: 10
+    min_days_of_cover: 14
+    velocity_bands:
+    - medium
+    score_mult: 0.9
+    receipt_extra:
+      enabled: true
+      score_mult: 0.92
+  list_priority:
+    enabled: true
+    early_urgency:
+      enabled: true
+      max_streak_days: 2
+      min_base_rate: 1.0
+      min_surprise: 2.0
+      velocity_bands:
+      - fast
+      score_mult: 1.15
+    promo_boost:
+      enabled: true
+      min_promo_days_in_streak: 2
+      score_mult: 1.15
+    slow_demote:
+      enabled: true
+      velocity_band: slow
+      max_surprise: 1.5
+      max_streak_days: 10
+      score_mult: 0.7
+training:
+  inject_series_fraction: 0.15
+  inject_max_series: 3000
+  episode_min_days: 5
+  episode_max_days: 35
+  min_base_rate: 0.2
+  negative_sample_series: 3000
+  reliable_negative_max_surprise: 2.0
+  class_weight: auto
+  seed: 42
+  objective: binary
+  classifier_backend: lightgbm
+  early_label_weight:
+    enabled: false
+    max_day: 3
+    weight: 2.5
+  ship_models: false
+  inference_only: false
+evaluation:
+  precision_mode: fixed_k
+  official_evaluator_path: evaluate.py
+  official_evaluator_args:
+  - --submission
+  - '{predictions}'
+  - --truth
+  - data/raw/dev_truth.csv
+  - --out
+  - runs/official/reports/official_score_dev.json
+export:
+  path: outputs/submission/R1_predictions.csv
+  columns:
+    date: date
+    store_id: store_id
+    sku_id: sku_id
+    rank: rank
+    confidence: confidence
+    reason: reasons
+revenue:
+  forward_horizon_days: 7
+  recovery_rate: 0.5
+  inspection_minutes: 3
+  staff_cost_per_hour: 150
+  currency: INR
+app:
+  audit_db: runs/official/data/app/audit.db
+  auth_db: runs/official/data/app/auth.db
+ops:
+  sla_hours: 24
+  session_hours: 8
+  login_max_failures: 5
+  login_lockout_minutes: 15
+  dual_count_gap_rupees: 5000
+  escalation_min_confirmed: 2
+  escalation_window_days: 14
+  holdout_share: 0.1
+  holdout_urgent_rank_max: 5
+  backup_keep: 14
+  overdue_budget_share: 0.25
+  confidence_lanes:
+    count_now_ranks: 5
+  quarantine:
+    frozen_peers:
+      enabled: true
+      min_peer_ratio_7: 0.7
+      min_stock_unchanged_days: 7
+      min_zero_streak: 7
+      require_reason_codes: true

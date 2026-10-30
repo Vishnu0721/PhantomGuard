@@ -86,7 +86,14 @@ def _sort_key_frame(c: pd.DataFrame) -> pd.DataFrame:
 
 
 def rank_top_k(p: pd.DataFrame, detector: str, k: int = 20, dates=None, store_id=None,
-               extra_cols: list[str] | None = None, fill_short_lists: bool = True) -> pd.DataFrame:
+               extra_cols: list[str] | None = None, fill_short_lists: bool = True,
+               list_priority_cfg: dict | None = None,
+               list_strata_cfg: dict | None = None,
+               fp_demote_cfg: dict | None = None) -> pd.DataFrame:
+    from .fp_demote import apply_fp_demote
+    from .list_priority import apply_list_priority
+    from .list_strata import apply_list_strata
+
     score_col, risk_col = f"score_{detector}", f"risk_{detector}"
     mask = p["candidate"].to_numpy() & np.isfinite(p[score_col].to_numpy(dtype=float))
     if dates is not None:
@@ -97,11 +104,22 @@ def rank_top_k(p: pd.DataFrame, detector: str, k: int = 20, dates=None, store_id
     cols = [c for c in BASE_COLS + (extra_cols or []) if c in p.columns and c not in (score_col, risk_col)]
     c = p.loc[mask, cols + [score_col, risk_col]].copy()
     c = c.rename(columns={score_col: "score", risk_col: "risk_score"})
+    # Phase 1–2: soft score/risk multipliers (early urgency, promo boost, slow demote).
+    c = apply_list_priority(c, list_priority_cfg, score_col="score", risk_col="risk_score")
+    # Phase 1A: demote PEERS_SELLING + STOCK_FROZEN long-streak FP pattern (no retrain).
+    c = apply_fp_demote(c, fp_demote_cfg, score_col="score", risk_col="risk_score")
     if extra_cols and risk_col in extra_cols:
         c[risk_col] = c["risk_score"]
     c["store_id"] = c["store_id"].astype(str)
     c["sku_id"] = c["sku_id"].astype(str)
     preferred = shelf_mask(c)
+
+    # Phase A: optional stratified Top-K (safe majority + gated early minority).
+    stratified = apply_list_strata(c, k=k, strata_cfg=list_strata_cfg, preferred_mask=preferred)
+    if stratified is not None:
+        ranked = stratified
+        ranked["detector"] = detector
+        return ranked.sort_values(["date", "store_id", "rank"], kind="mergesort").reset_index(drop=True)
 
     pref = _sort_key_frame(c.loc[preferred].copy())
     pref["list_tier"] = "preferred"

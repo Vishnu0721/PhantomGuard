@@ -20,12 +20,17 @@ def _read_dotenv() -> dict[str, str]:
             line = line.strip()
             if line and not line.startswith("#") and "=" in line:
                 key, val = line.split("=", 1)
-                values[key.strip()] = val.strip()
+                val = val.strip().strip('"').strip("'")
+                values[key.strip()] = val
     return values
 
 
 def env(key: str, default: str | None = None) -> str | None:
-    return os.environ.get(key) or _read_dotenv().get(key) or default
+    # Prefer non-empty .env for PhantomGuard keys so edited .env beats stale shell exports.
+    file_val = _read_dotenv().get(key)
+    if key.startswith("PHANTOMGUARD_") and file_val:
+        return file_val
+    return os.environ.get(key) or file_val or default
 
 
 def resolve(path: str | Path | None) -> Path | None:

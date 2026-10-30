@@ -11,3 +11,4 @@ plotly==5.17.0
 PyYAML==6.0.2
 pytest==9.1.1
 packaging==25.0
+argon2-cffi==25.1.0

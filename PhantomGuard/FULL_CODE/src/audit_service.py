@@ -107,18 +107,21 @@ class AuditStore:
 
     @staticmethod
     def _migrate(con: sqlite3.Connection) -> None:
-        """Add Phase-1 columns on older DBs without wiping existing audits."""
+        """Add columns on older DBs without wiping existing audits."""
         cols = {row[1] for row in con.execute("PRAGMA table_info(audits)")}
         if "action_taken" not in cols:
             con.execute("ALTER TABLE audits ADD COLUMN action_taken TEXT")
         if "follow_up_needed" not in cols:
             con.execute("ALTER TABLE audits ADD COLUMN follow_up_needed INTEGER NOT NULL DEFAULT 0")
+        if "inspector_user_id" not in cols:
+            con.execute("ALTER TABLE audits ADD COLUMN inspector_user_id TEXT")
 
     def record(self, *, alert_date: str, store_id: str, sku_id: str, outcome: str, alert_rank: int | None = None,
                risk_score: float | None = None, detector: str | None = None, model_version: str | None = None,
                units_found: int | None = None, corrected_on_hand: int | None = None, inspector: str | None = None,
                notes: str | None = None, is_synthetic: bool = False,
-               action_taken: str | None = None, follow_up_needed: bool = False) -> int:
+               action_taken: str | None = None, follow_up_needed: bool = False,
+               inspector_user_id: str | None = None) -> int:
         if outcome not in OUTCOMES:
             raise ValueError(f"Unknown outcome '{outcome}'. Allowed: {OUTCOMES}")
         if action_taken is not None and action_taken not in ACTIONS:
@@ -127,16 +130,23 @@ class AuditStore:
             raise ValueError("units_found cannot be negative")
         if corrected_on_hand is not None and corrected_on_hand < 0:
             raise ValueError("corrected_on_hand cannot be negative")
+        # WP1.3 — attributed writes only (no anonymous shelf counts).
+        uid = (str(inspector_user_id).strip() if inspector_user_id else "")
+        who = (inspector or "").strip()
+        if not uid:
+            raise PermissionError("inspector_user_id is required — sign in before recording an inspection.")
+        if not who:
+            raise PermissionError("inspector display name is required.")
         with closing(self._conn()) as con:
             cur = con.execute(
                 "INSERT INTO audits (created_at, alert_date, store_id, sku_id, alert_rank, risk_score, detector, "
                 "model_version, outcome, units_found, corrected_on_hand, inspector, notes, is_synthetic, "
-                "action_taken, follow_up_needed) "
-                "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                "action_taken, follow_up_needed, inspector_user_id) "
+                "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 (datetime.now().isoformat(timespec="seconds"), str(alert_date)[:10], str(store_id), str(sku_id),
                  alert_rank, risk_score, detector, model_version, outcome, units_found, corrected_on_hand,
-                 (inspector or "").strip()[:80] or None, (notes or "").strip()[:1000] or None, int(bool(is_synthetic)),
-                 action_taken, int(bool(follow_up_needed))))
+                 who[:80], (notes or "").strip()[:1000] or None, int(bool(is_synthetic)),
+                 action_taken, int(bool(follow_up_needed)), uid))
             con.commit()
             return int(cur.lastrowid)
 

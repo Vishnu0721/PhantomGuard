@@ -7,6 +7,7 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
+from components.access import filter_stores_frame, require_authentication, require_page
 from components.data import (get_audit_store, get_config, load_alerts, load_meta, load_post_check_metrics,
                              pipeline_ready)
 from components.ui import COLORS, footnote, kpi, money, no_data_message, section, setup_page
@@ -14,12 +15,16 @@ from src.outcome_verify import (POST_CHECK_DAYS, RECURRENCE_DAYS, enrich_audit_o
                                 summarize_post_check_signals)
 from src.revenue_estimation import summarize_verified_impact
 
+user = require_authentication()
+require_page(user, "savings_calculator")
+
 if not pipeline_ready():
     setup_page("Savings Calculator")
     no_data_message()
     st.stop()
 
 meta, alerts, cfg = load_meta(), load_alerts(), get_config()
+alerts = filter_stores_frame(alerts, user)
 cur, rev = cfg["revenue"]["currency"], cfg["revenue"]
 k = int(meta["top_k"])
 setup_page(

@@ -93,6 +93,12 @@ eligibility:
   require_sales_observed: true
   candidate_min_zero_streak: 1
 
+# Shortlist-protection feature packs (past-only). Off until a controlled retrain recipe enables them.
+features:
+  inventory_pack: false
+  demand_pack: false
+  peer_pack: false
+
 demand:
   model: auto
   base_window_days: 56
@@ -109,9 +115,70 @@ closure:
 ranking:
   top_k: 20
   primary_detector: hybrid
+  # WP1.1 — quarantine lane is display/ops only unless explicitly enabled for retailer production.
+  quarantine_affects_submission: false
   # Preferred list uses shelf routing; remaining slots filled from routed-off candidates so each
   # store-day reaches 20 whenever enough eligible candidates exist (official scorer divides by 20).
   fill_short_lists: true
+  # Phase 5: null = use weight chosen on injection-val during train (or 0.5). A numeric override is
+  # for controlled A/B only — never select it by maximizing this public-dev score.
+  hybrid_supervised_weight: null
+  # Phase A: stratified Top-20 — majority safe hits (P@20) + gated early minority (episode recall).
+  # Early pool requires surprise/demand/velocity gates (not "any zero today").
+  list_strata:
+    # Tuned carefully: aggressive 14/6 → P@20 41.1%. Use 16/4 + score floor vs safe tail.
+    enabled: true
+    safe_slots: 16
+    early_slots: 4
+    early:
+      min_streak: 1
+      max_streak: 2
+      min_surprise: 2.2
+      min_base_rate: 1.0
+      velocity_bands: [fast, medium]
+      require_preferred_shelf: true
+      prefer_promo: true
+      min_score_ratio_vs_safe_tail: 0.92
+  # Phase 1–2: soft list reordering only (no new labels, missing sales still ≠ 0).
+  # Re-run score_dev_window.py after enabling to measure P@20 / episode recall vs baseline.
+  # Phase 7 — merge frozen E0 Top-8 with new fill for ranks 9–20 (off until freeze + new list exist).
+  protected_shortlist:
+    enabled: false
+    protect_k: 8
+    baseline_top8_csv: reports/e0_freeze/LATEST/e0_top8_skus.csv
+  # Phase 1A — soft demote. v1 (peers≥0.7 + frozen≥7 + streak≥5 @0.85) KILLED: P@20 0.4138.
+  # v2: narrower medium-velocity overstock silence only (avoid classic true-phantom peers signal).
+  fp_demote:
+    enabled: true
+    min_peer_ratio_7: 0.85
+    min_stock_unchanged_days: 10
+    min_zero_streak: 10
+    min_days_of_cover: 14
+    velocity_bands: [medium]
+    score_mult: 0.90
+    receipt_extra:
+      enabled: true
+      score_mult: 0.92
+  list_priority:
+    enabled: true
+    # Tuned after first public-dev pass: softer mults so P@20 stays ≥ baseline+margin.
+    early_urgency:
+      enabled: true
+      max_streak_days: 2          # only very short silences
+      min_base_rate: 1.0          # stronger demand required
+      min_surprise: 2.0
+      velocity_bands: [fast]      # medium excluded (too many false silences)
+      score_mult: 1.15
+    promo_boost:
+      enabled: true
+      min_promo_days_in_streak: 2  # need promo evidence in the streak
+      score_mult: 1.15
+    slow_demote:
+      enabled: true
+      velocity_band: slow
+      max_surprise: 1.5           # only demote clearly weak surprises
+      max_streak_days: 10
+      score_mult: 0.70
 
 training:
   inject_series_fraction: 0.15
@@ -123,8 +190,21 @@ training:
   reliable_negative_max_surprise: 2.0
   class_weight: auto
   seed: 42
+  # Phase 5/C: binary (default) | lambdarank_experiment | graded_lambdarank_experiment
+  # Ranker kept only if injection store-day P@K beats binary by a margin (no public-dev selection).
+  objective: binary
+  # E5 bake-off: lightgbm | xgboost | catboost (optional deps; falls back safely).
+  classifier_backend: lightgbm
+  # Phase B / E2: up-weight early days of injected positives (never public/hidden labels).
+  # Grid via scripts/list_precision_experiments.py — change one lever per retrain.
+  # Off during Phase 1C feature packs; Phase 2B enables after class-weight winner.
+  early_label_weight:
+    enabled: false
+    max_day: 3
+    weight: 2.5
   # After a full train, copy pickles into models/shipped/ for --inference-only jury reruns.
-  ship_models: true
+  # Ladder experiments must keep this false; promote via scripts/ship_models.py only after P@20 gate.
+  ship_models: false
   inference_only: false
 
 evaluation:
@@ -160,3 +240,37 @@ revenue:
 
 app:
   audit_db: runs/official/data/app/audit.db
+  # Identity DB is separate so auth migrations never touch inspection history.
+  auth_db: runs/official/data/app/auth.db
+
+# Phase 0–3 ops envelope (does not change ranking / submission).
+ops:
+  sla_hours: 24
+  session_hours: 8
+  login_max_failures: 5
+  login_lockout_minutes: 15
+  # WP2.1 — gap ₹ at/above this requires a second counter or LP/admin override.
+  dual_count_gap_rupees: 5000
+  # WP2.3 — recurring confirmed shortages.
+  escalation_min_confirmed: 2
+  escalation_window_days: 14
+  # WP3.1 — holdout share among non-urgent SKUs (lift comparison).
+  holdout_share: 0.10
+  holdout_urgent_rank_max: 5
+  # WP3.2 — SQLite backups; optional Postgres URL (stores still use SQLite until migrated).
+  backup_keep: 14
+  # backup_dir: runs/official/data/app/backups
+  # database_url: ""   # or set PHANTOMGUARD_DATABASE_URL
+  # WP3.4 — SLA overdue share that burns error budget.
+  overdue_budget_share: 0.25
+  # P4 / E3 — confidence lanes on the queue (rank policy, not calibrated P).
+  confidence_lanes:
+    count_now_ranks: 5
+  # Phase 1B — display quarantine for frozen+peers long streaks (submission unchanged).
+  quarantine:
+    frozen_peers:
+      enabled: true
+      min_peer_ratio_7: 0.70
+      min_stock_unchanged_days: 7
+      min_zero_streak: 7
+      require_reason_codes: true

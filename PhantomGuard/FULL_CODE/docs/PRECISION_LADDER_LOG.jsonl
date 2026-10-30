@@ -1,0 +1,4 @@
+{"step": "1A_fp_demote_v1", "status": "kill", "p20_after": 0.4138, "reason": "P@20 below 0.42; peers+frozen demote hits true phantoms", "at": "2026-10-30T11:03:53.642720+00:00"}
+{"step": "1A_fp_demote_v2", "status": "keep", "p20_after": 0.4347, "reason": "Holds E0 (~0.435); narrow medium/overstock only; no material lift", "at": "2026-10-30T11:03:53.642720+00:00"}
+{"step": "1B_quarantine_frozen_peers", "status": "keep", "note": "display-only; quarantine_affects_submission=false", "at": "2026-10-30T11:03:53.642720+00:00"}
+{"step": "FP_inventory", "at": "2026-10-30T11:22:50.223968+00:00", "status": "keep", "reason": "ok", "p20_before": 0.434658, "p20_after": 0.437701, "recipe": {"id": "FP_inventory", "features": {"inventory_pack": true, "demand_pack": false, "peer_pack": false}}}

@@ -7,12 +7,18 @@ import plotly.express as px
 import plotly.graph_objects as go
 import streamlit as st
 
-from components.data import (get_audit_store, get_config, load_alerts, load_meta,
+from components.access import filter_stores_frame, get_authorized_store_ids, require_authentication, require_page
+from components.data import (get_audit_store, get_case_store, get_config, load_alerts, load_meta,
                              load_store_master, pipeline_ready)
 from components.ui import (COLORS, footnote, kpi, kpi_strip, money,
                            no_data_message, pct, section, setup_page, store_labels)
 from src.alert_clarity import today_management_action
+from src.ops_metrics import summarize_ops_value
 from src.outcome_verify import RECURRENCE_DAYS, find_recurrences
+from src.quarantine import actionable_alerts, quarantine_summary
+
+user = require_authentication()
+require_page(user, "executive_overview")
 
 if not pipeline_ready():
     setup_page("Executive Overview")
@@ -20,6 +26,11 @@ if not pipeline_ready():
     st.stop()
 
 meta, alerts, cfg = load_meta(), load_alerts(), get_config()
+alerts = filter_stores_frame(alerts, user)
+if alerts.empty:
+    setup_page("Executive Overview")
+    st.warning("No stores are assigned to your account. Ask an administrator for store access.")
+    st.stop()
 cur, rev = cfg["revenue"]["currency"], cfg["revenue"]
 day = pd.Timestamp(st.session_state.get("pg_date", alerts["date"].max()))
 setup_page("Executive Overview",
@@ -32,12 +43,30 @@ recurs = find_recurrences(store_db.all(), alerts, within_days=RECURRENCE_DAYS, a
 names = store_labels(alerts)
 k = int(meta["top_k"])
 
-hours = len(today) * rev["inspection_minutes"] / 60
+# WP0.3/0.4 — sync cases for scoped **actionable** stores + SLA strip (WP1.1 quarantine out)
+scope = get_authorized_store_ids(user)
+case_store = get_case_store()
+floor_today = actionable_alerts(today)
+case_store.sync_from_alerts(floor_today, day=day, store_ids=None if scope is None else list(scope))
+sla = case_store.sla_summary(day, store_ids=None if scope is None else list(scope))
+qsum = quarantine_summary(today)
+med = sla.get("median_hours_to_check")
+med_txt = f"{med:.1f} h" if med is not None else "n/a"
+st.caption(
+    f"Cases today: **{sla.get('n_cases', 0)}** · open {sla.get('n_open', 0)} · "
+    f"overdue (>{sla.get('sla_hours', 24):.0f}h SLA): **{sla.get('n_overdue', 0)}** · "
+    f"median time-to-check: {med_txt} · "
+    f"quarantine held out: **{qsum.get('n_quarantine', 0)}**"
+)
+
+hours = len(floor_today) * rev["inspection_minutes"] / 60
 kpi_strip([
-    ("Shelf checks today", f"{len(today):,}", f"{today['store_id'].nunique()} stores · up to {k} each"),
-    (f"At risk · {rev['forward_horizon_days']} days", money(today["recoverable_next_h"].sum(), cur),
-     f"estimate on all alerts · {rev['recovery_rate']:.0%} recovery assumed · not confirmed hits"),
-    ("Urgent checks (rank score 70+)", f"{int((today['risk_score'] >= 70).sum()):,}",
+    ("Shelf checks today", f"{len(floor_today):,}",
+     f"actionable · {qsum.get('n_quarantine', 0)} quarantined · up to {k} each"),
+    (f"At risk · {rev['forward_horizon_days']} days", money(floor_today["recoverable_next_h"].sum(), cur)
+     if len(floor_today) and "recoverable_next_h" in floor_today.columns else money(0, cur),
+     f"estimate on actionable alerts · {rev['recovery_rate']:.0%} recovery assumed · not confirmed hits"),
+    ("Urgent checks (rank score 70+)", f"{int((floor_today['risk_score'] >= 70).sum()) if len(floor_today) else 0:,}",
      f"rank scale 0–100, not a probability · ~{hours:.1f} h shelf time"),
     ("Recurred after confirmed", f"{len(recurs):,}",
      f"top-20 again within {RECURRENCE_DAYS}d of a confirmed phantom · not a new detector"
@@ -46,12 +75,52 @@ kpi_strip([
      + (pct(audit["audit_precision"]) if audit["audit_precision"] is not None else "—")),
 ])
 
-action = today_management_action(today, names)
+action = today_management_action(floor_today if len(floor_today) else today, names)
 st.markdown(
     f'<div class="pg-action"><div class="lab">Today’s action</div>'
     f'<p class="body">{html.escape(action)}</p></div>',
     unsafe_allow_html=True,
 )
+
+# Phase 4 — ops value from saved inspections (honest empty state if none).
+ops = summarize_ops_value(store_db.all(), alerts=alerts)
+with st.expander("Operational value (from shelf checks)", expanded=False):
+    if not ops.get("available"):
+        st.caption(ops.get("reason", "No audits yet."))
+    else:
+        o1, o2, o3, o4 = st.columns(4)
+        kpi(o1, "Inspections", f"{ops['n_audits']:,}", "latest per alert key")
+        kpi(o2, "Confirmed phantoms", f"{ops['confirmed']:,}",
+            f"false alarms {ops['false_alarm']}")
+        prec = ops.get("audit_precision")
+        kpi(o3, "Audit precision", pct(prec) if prec is not None else "—",
+            f"actionable {ops['actionable']} · could not {ops['could_not_inspect']}")
+        lat = ops.get("time_to_check") or {}
+        kpi(o4, "Time to check",
+            f"{lat['median_days']:.1f}d" if lat.get("median_days") is not None else "—",
+            f"median · p90 {lat.get('p90_days', '—')}d" if lat else "alert date → inspection")
+        hint = ops.get("hint_calibration") or {}
+        if hint.get("available") and hint.get("by_cause"):
+            section("Hint calibration ledger", "WP1.2 · soft rates · never auto-suppresses alerts")
+            rows = []
+            for r in hint["by_cause"]:
+                insuf = r.get("status") == "insufficient"
+                conf = r.get("confirmed_rate")
+                fa = r.get("false_alarm_rate")
+                rows.append({
+                    "Hint": r.get("cause_hint"),
+                    "N": r.get("n"),
+                    "Evidence": r.get("evidence_label") or r.get("status"),
+                    "Confirmed rate": "insufficient evidence" if insuf else (
+                        f"{100 * conf:.0f}%" if conf is not None else "—"
+                    ),
+                    "False-alarm rate": "—" if insuf else (
+                        f"{100 * fa:.0f}%" if fa is not None else "—"
+                    ),
+                })
+            st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch")
+            st.caption(hint.get("note", ""))
+        st.caption(ops.get("note", ""))
 
 left, right = st.columns([1.45, 1], gap="medium")
 with left, st.container(key="card_trend"):

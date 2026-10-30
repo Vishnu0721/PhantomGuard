@@ -7,11 +7,16 @@ import plotly.graph_objects as go
 import streamlit as st
 from plotly.subplots import make_subplots
 
-from components.data import (get_config, load_alerts, load_meta, load_peers, load_series, pipeline_ready,
-                             product_master, sku_index)
-from components.ui import (COLORS, DETECTOR_COLORS, cause_label, footnote, kpi, money, no_data_message,
+from components.access import filter_stores_frame, require_authentication, require_page, require_store_access
+from components.data import (get_audit_store, get_config, load_alerts, load_meta, load_peers, load_series,
+                             pipeline_ready, product_master, sku_index)
+from components.ui import (COLORS, DETECTOR_COLORS, cause_label, footnote, kpi_cards, money, no_data_message,
                            reasons_html, risk_badge, section, setup_page, store_labels)
 from src.alert_clarity import manager_brief
+from src.shrink_review import latest_count_snapshot
+
+user = require_authentication()
+require_page(user, "sku_investigation")
 
 
 def _plain_drivers(raw: str) -> str:
@@ -45,10 +50,15 @@ if not pipeline_ready():
     st.stop()
 
 meta, alerts, cfg = load_meta(), load_alerts(), get_config()
+alerts = filter_stores_frame(alerts, user)
+idx = filter_stores_frame(sku_index(), user)
+if alerts.empty or idx.empty:
+    setup_page("SKU Investigation")
+    st.warning("No stores assigned to your account.")
+    st.stop()
 cur = cfg["revenue"]["currency"]
 day = pd.Timestamp(st.session_state.get("pg_date", alerts["date"].max()))
 setup_page("SKU Investigation", "Sales vs stock for this item — summary first, chart second.", meta, day)
-idx = sku_index()
 names = store_labels(idx if "store_name" in idx.columns else alerts)
 
 with st.container(key="filters"):
@@ -58,6 +68,7 @@ with st.container(key="filters"):
         st.session_state["sku_store"] = preferred if preferred in stores else stores[0]
     c1, c2, c3 = st.columns([1.4, 2.2, 0.95], vertical_alignment="bottom")
     store = c1.selectbox("Store", stores, key="sku_store", format_func=lambda s: names.get(s, s))
+    require_store_access(user, store)
     skus = idx[idx["store_id"] == store].sort_values("product_name")
     sku_list = skus["sku_id"].tolist()
     label_of = dict(zip(skus["sku_id"], skus["product_name"].astype(str) + "  ·  " + skus["sku_id"].astype(str)))
@@ -102,21 +113,54 @@ with st.container(key="card_item"):
                    + "".join(f'<div><span>{k}</span><b>{html.escape(str(v))}</b></div>' for k, v in facts)
                    + '</div>' if facts else ""), unsafe_allow_html=True)
 
-k = st.columns(4)
-kpi(k[0], "Recorded stock", f"{row['on_hand']:.0f}" if pd.notna(row["on_hand"]) else "n/a",
-    f"system figure on {day:%d %b}")
-kpi(k[1], "Days without a sale", f"{int(row['zero_streak'])}",
-    f"since {pd.Timestamp(row['streak_start_date']):%d %b}" if row["zero_streak"] > 0 else "sold on this day")
-kpi(k[2], "Normal daily sales", f"{row['base_rate']:.1f}" if pd.notna(row["base_rate"]) else "n/a",
-    f"{row['velocity_band']} seller · {row['expected_units_in_streak']:,.0f} units expected in streak")
+# S3: system vs physical only when an inspection count exists (never invent physical).
+_snap = latest_count_snapshot(
+    get_audit_store().all(),
+    store_id=store,
+    sku_id=sku,
+    system_on_hand=row.get("on_hand"),
+)
+if _snap["available"]:
+    var = _snap["variance"]
+    phys = (f"{_snap['physical_count']:.0f}",
+            f"last check {_snap.get('alert_date') or '—'} · {_snap.get('status_label') or ''}")
+    var_card = (f"{var:+.0f}" if var is not None else "—",
+                "system − counted · positive = shortage gap (not proven theft)")
+else:
+    phys = ("Not counted", "Record a check on Physical Inspection")
+    var_card = ("—", "Available after a shelf / corrected count")
 if len(alert):
     a = alert.iloc[0]
-    kpi(k[3], "Today's queue", f"#{int(a['rank'])} of {meta['top_k']}",
-        f"{money(a['recoverable_next_h'], cur)} estimated at risk if still empty for 7 days", accent=True)
+    q4 = (f"#{int(a['rank'])} of {meta['top_k']}",
+          f"{money(a['recoverable_next_h'], cur)} estimated at risk if still empty for 7 days", True)
 else:
     risk = row.get(f"risk_{meta['primary_detector']}")
-    kpi(k[3], "Today's queue", "Not listed",
-        f"rank score {risk:.0f}" if pd.notna(risk) else "not eligible today")
+    q4 = ("Not listed",
+          f"rank score {risk:.0f}" if pd.notna(risk) else "not eligible today",
+          False)
+kpi_cards([
+    ("System stock", f"{row['on_hand']:.0f}" if pd.notna(row["on_hand"]) else "n/a",
+     f"POS / system figure on {day:%d %b}"),
+    ("Physical count", phys[0], phys[1]),
+    ("Variance", var_card[0], var_card[1]),
+    ("Today's queue", q4[0], q4[1], q4[2]),
+])
+streak_txt = f"{int(row['zero_streak'])}d no sale" if int(row["zero_streak"]) > 0 else "sold today"
+base_txt = f"{row['base_rate']:.1f}/day ({row['velocity_band']})" if pd.notna(row["base_rate"]) else "n/a"
+_exp = row.get("expected_units_in_streak")
+if pd.notna(_exp):
+    st.caption(f"{streak_txt} · normal demand {base_txt} · expected in streak {_exp:,.0f}")
+else:
+    st.caption(f"{streak_txt} · normal demand {base_txt}")
+b_sku = st.columns(2)
+if not _snap["available"]:
+    if b_sku[0].button("Record check to capture physical count", key="sku_record_count"):
+        st.session_state["pg_inspect_store"] = store
+        st.session_state["pg_sku"] = sku
+        st.switch_page("views/physical_inspection.py")
+elif _snap.get("variance") is not None and _snap["variance"] > 0:
+    if b_sku[0].button("Open Shrink / Loss Review", key="sku_shrink"):
+        st.switch_page("views/shrink_review.py")
 
 st.write("")
 # Manager strip — derived only from fields already on the alert / series row.

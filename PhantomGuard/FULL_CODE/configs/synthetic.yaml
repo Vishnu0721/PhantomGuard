@@ -52,6 +52,11 @@ eligibility:
   require_sales_observed: true
   candidate_min_zero_streak: 1
 
+features:
+  inventory_pack: false
+  demand_pack: false
+  peer_pack: false
+
 demand:
   model: auto                    # auto | statistical | lightgbm
   base_window_days: 56
@@ -71,6 +76,18 @@ ranking:
   # auto picks the best detector on injected development episodes, which is biased towards the
   # supervised model (trained on the same injection process), so hybrid is the default.
   primary_detector: hybrid
+  fill_short_lists: true
+  hybrid_supervised_weight: null
+  # WP1.1 — quarantine is a display/ops lane. Keep false for TalentAP submission safety.
+  quarantine_affects_submission: false
+  protected_shortlist:
+    enabled: false
+    protect_k: 8
+    baseline_top8_csv: reports/e0_freeze/LATEST/e0_top8_skus.csv
+  list_strata:
+    enabled: false   # unit/e2e tests keep legacy Top-K unless explicitly testing strata
+  list_priority:
+    enabled: false   # keep synthetic/unit tests on unadjusted ranking unless explicitly testing
 
 training:
   inject_series_fraction: 0.35
@@ -83,6 +100,10 @@ training:
   # extra weight for rare positive rows: none | balanced (neg/pos) | a number | auto (try none and balanced,
   # keep the one with better average precision on injected validation episodes)
   class_weight: auto
+  # Phase 5/C: binary | lambdarank_experiment | graded_lambdarank_experiment
+  objective: binary
+  early_label_weight:
+    enabled: false
   seed: 42
 
 evaluation:
@@ -113,3 +134,17 @@ revenue:
 
 app:
   audit_db: data/app/audit.db
+  auth_db: data/app/auth.db
+
+ops:
+  sla_hours: 24
+  session_hours: 8
+  login_max_failures: 5
+  login_lockout_minutes: 15
+  dual_count_gap_rupees: 5000
+  escalation_min_confirmed: 2
+  escalation_window_days: 14
+  holdout_share: 0.10
+  holdout_urgent_rank_max: 5
+  backup_keep: 7
+  overdue_budget_share: 0.25

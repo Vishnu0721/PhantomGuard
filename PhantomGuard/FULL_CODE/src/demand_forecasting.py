@@ -104,9 +104,16 @@ def _fit_factors(p: pd.DataFrame, train_mask: np.ndarray) -> dict:
     promo_slope = {}
     for c, g in h[h["promo_flag"] & (h["discount_pct"] > 0)].groupby("category"):
         promo_slope[c] = float(np.clip(((g["r2"] - 1) / g["discount_pct"]).mean(), 0, 10)) if len(g) >= 30 else 2.0
+    # Phase D (careful): category × day-of-week lift on promo days. Makes a promo Friday with
+    # zero sales more surprising than a flat promo multiplier. Fit on healthy train rows only.
+    promo_rows = h[h["promo_flag"]]
+    promo_dow = _shrunk(["category", "dow"], promo_rows, "r2", k=80) if len(promo_rows) >= 50 else {}
     hol_f = _shrunk("category", h[h["holiday_flag"] & ~h["promo_flag"]], "r2", k=50)
     pre_f = _shrunk("category", h[h["pre_holiday_flag"] & ~h["promo_flag"]], "r2", k=50)
-    return {"dow": dow_f, "month": month_f, "promo_slope": promo_slope, "holiday": hol_f, "pre_holiday": pre_f}
+    return {
+        "dow": dow_f, "month": month_f, "promo_slope": promo_slope,
+        "promo_dow": promo_dow, "holiday": hol_f, "pre_holiday": pre_f,
+    }
 
 
 def season_factor(p: pd.DataFrame, f: dict) -> np.ndarray:
@@ -123,8 +130,14 @@ def season_factor(p: pd.DataFrame, f: dict) -> np.ndarray:
         return s.reindex(idx).fillna(1.0).to_numpy()
     out *= lookup(f["dow"], [cat, dow])
     out *= lookup(f["month"], [cat, month])
-    slope = pd.Series(f["promo_slope"]).reindex(cat).fillna(2.0).to_numpy() if f["promo_slope"] else 2.0
-    out *= np.where(p["promo_flag"].to_numpy(), 1.0 + slope * p["discount_pct"].to_numpy(), 1.0)
+    slope = pd.Series(f["promo_slope"]).reindex(cat).fillna(2.0).to_numpy() if f.get("promo_slope") else 2.0
+    promo = p["promo_flag"].to_numpy()
+    promo_mult = 1.0 + slope * p["discount_pct"].to_numpy()
+    # Mild DoW×promo interaction (defaults to 1.0 when table empty / old pickled state).
+    promo_dow = lookup(f.get("promo_dow") or {}, [cat, dow])
+    # Blend toward 1.0 so sparse cells cannot explode expected demand.
+    promo_dow = 0.5 + 0.5 * np.clip(promo_dow, 0.5, 2.0)
+    out *= np.where(promo, promo_mult * promo_dow, 1.0)
     out *= np.where(p["holiday_flag"].to_numpy(), lookup(f["holiday"], [cat]), 1.0)
     out *= np.where(p["pre_holiday_flag"].to_numpy(), lookup(f["pre_holiday"], [cat]), 1.0)
     return np.clip(out, 0.05, 20.0)

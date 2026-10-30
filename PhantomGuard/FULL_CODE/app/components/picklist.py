@@ -47,6 +47,15 @@ def _e(x) -> str:
     return html.escape("" if x is None or (isinstance(x, float) and pd.isna(x)) else str(x))
 
 
+def _ni(x, default: str = "—") -> str:
+    try:
+        if x is None or (isinstance(x, float) and pd.isna(x)) or pd.isna(x):
+            return default
+        return str(int(float(x)))
+    except (TypeError, ValueError):
+        return default
+
+
 def picklist_html(q: pd.DataFrame, day: pd.Timestamp, names: dict[str, str], barcodes: dict[str, str] | None = None,
                   synthetic: bool = False) -> str:
     """q: alert rows (store_id, rank, product_name, pack_size, sku_id, category, on_hand, zero_streak,
@@ -61,7 +70,7 @@ def picklist_html(q: pd.DataFrame, day: pd.Timestamp, names: dict[str, str], bar
                 f"<tr><td><span class='box'></span></td><td class='n'>{int(d['rank'])}</td>"
                 f"<td><b>{_e(d['product_name'])}</b><br><span class='small'>{_e(d['sku_id'])} · "
                 f"{_e(barcodes.get(str(d['sku_id']), ''))} · {_e(d.get('category'))}</span></td>"
-                f"<td class='n'>{int(d['on_hand'])}</td><td class='n'>{int(d['zero_streak'])}</td>"
+                f"<td class='n'>{_ni(d.get('on_hand'))}</td><td class='n'>{_ni(d.get('zero_streak'), '0')}</td>"
                 f"<td class='n risk'>{d['risk_score']:.0f}</td>"
                 f"<td>{_e(WHERE_TO_LOOK.get(str(d.get('possible_cause_code')), WHERE_TO_LOOK['unclear']))}</td>"
                 f"<td class='res'><span class='box'></span>On shelf <span class='box'></span>Empty<br>"

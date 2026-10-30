@@ -12,7 +12,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from .anomaly_detection import available_detectors, score_all
+from .anomaly_detection import available_detectors, resolve_hybrid_weight, score_all
 from .cause_analysis import add_possible_cause, synthetic_cause_agreement
 from .config import PROJECT_ROOT, Paths, label_path, load_config
 from .data_loader import dataset_is_synthetic, load_all, load_training_labels
@@ -107,12 +107,16 @@ def ship_models_from_run(paths: Paths, meta: dict) -> Path:
         src = paths.models / name
         if src.exists():
             shutil.copy2(src, SHIPPED_MODELS / name)
+    supervised = meta.get("supervised") or {}
     ship_meta = {
         "shipped_at": datetime.now().isoformat(timespec="seconds"),
         "source_model_version": meta.get("model_version"),
         "primary_detector": meta.get("primary_detector"),
         "demand_choice": (meta.get("demand_model") or {}).get("choice"),
-        "supervised_status": (meta.get("supervised") or {}).get("status"),
+        "supervised_status": supervised.get("status"),
+        "hybrid_supervised_weight": supervised.get("hybrid_supervised_weight"),
+        "supervised_kind": supervised.get("kind"),
+        "phase5": supervised.get("phase5"),
         "config": meta.get("config"),
         "lightgbm_note": "Trained with deterministic=True and force_col_wise=True; pin lightgbm in requirements.txt.",
     }
@@ -168,7 +172,8 @@ def run(config_path=None, skip_supervised: bool = False, inference_only: bool = 
             inj_feats, _ = build_features(p_inj, cfg, demand_state)
             inj_feats["inj_label"] = p_inj["inj_label"].to_numpy()
             model, model_info = train_supervised(inj_feats, cfg, load_training_labels(cfg))
-            score_all(inj_feats, model)
+            hw = resolve_hybrid_weight(cfg, model_info)
+            score_all(inj_feats, model, hybrid_supervised_weight=hw)
             dets = available_detectors(inj_feats)
             dev = evaluate_detectors(inj_feats, injected_truth(inj_feats), dets, k, split="val", by_band=False)
             episodes.to_csv(paths.reports / "injected_episodes.csv", index=False)
@@ -180,7 +185,10 @@ def run(config_path=None, skip_supervised: bool = False, inference_only: bool = 
     feats, _ = build_features(panel, cfg, demand_state)
     del panel
     gc.collect()
-    score_all(feats, model)
+    hybrid_w = resolve_hybrid_weight(cfg, model_info, ship_meta)
+    if model_info.get("status") == "loaded_shipped" and ship_meta.get("hybrid_supervised_weight") is not None:
+        model_info["hybrid_supervised_weight"] = ship_meta["hybrid_supervised_weight"]
+    score_all(feats, model, hybrid_supervised_weight=hybrid_w)
     detectors = available_detectors(feats)
     if inference_only and ship_meta.get("primary_detector") in detectors:
         primary = ship_meta["primary_detector"]
@@ -193,7 +201,12 @@ def run(config_path=None, skip_supervised: bool = False, inference_only: bool = 
     if inference_only and ship_meta.get("source_model_version"):
         version = f"{ship_meta['source_model_version']}-infer-{datetime.now().strftime('%Y%m%d')}"
     extra = ["risk_rule", "risk_statistical"] + [c for c in ("risk_supervised", "risk_hybrid") if c in feats.columns]
-    alerts = rank_top_k(feats, primary, k, extra_cols=extra, fill_short_lists=fill)
+    list_prio = (cfg.get("ranking") or {}).get("list_priority")
+    list_strata = (cfg.get("ranking") or {}).get("list_strata")
+    fp_demote = (cfg.get("ranking") or {}).get("fp_demote")
+    alerts = rank_top_k(feats, primary, k, extra_cols=extra, fill_short_lists=fill,
+                        list_priority_cfg=list_prio, list_strata_cfg=list_strata,
+                        fp_demote_cfg=fp_demote)
     # Cover store-days with zero candidates (full closures) so the export hits 25×N×20.
     split_dates = {
         "train": feats.loc[feats["split"] == "train", "date"].unique(),
@@ -220,7 +233,9 @@ def run(config_path=None, skip_supervised: bool = False, inference_only: bool = 
 
     # all-detector top-K for comparison pages and per-detector prediction files
     for det in detectors:
-        a = alerts if det == primary else rank_top_k(feats, det, k, fill_short_lists=fill)
+        a = alerts if det == primary else rank_top_k(
+            feats, det, k, fill_short_lists=fill, list_priority_cfg=list_prio,
+            list_strata_cfg=list_strata, fp_demote_cfg=fp_demote)
         export_predictions(a[a["split"] == "test"], cfg, paths.predictions / f"test_top{k}_{det}.csv")
     test_alerts = alerts[alerts["split"] == "test"]
     export_path = paths.root / cfg["export"]["path"]
@@ -264,7 +279,10 @@ def run(config_path=None, skip_supervised: bool = False, inference_only: bool = 
         "model_version": version, "created_at": datetime.now().isoformat(timespec="seconds"),
         "config": cfg["_path"], "dataset": cfg["dataset"]["name"], "synthetic": synthetic,
         "top_k": k, "primary_detector": primary, "detectors": detectors,
-        "fill_short_lists": fill, "inference_only": inference_only,
+        "fill_short_lists": fill, "list_priority": (cfg.get("ranking") or {}).get("list_priority"),
+        "list_strata": (cfg.get("ranking") or {}).get("list_strata"),
+        "hybrid_supervised_weight": hybrid_w,
+        "inference_only": inference_only,
         "splits": cfg["splits"], "precision_mode": cfg["evaluation"]["precision_mode"],
         "demand_model": {"choice": demand_state["choice"], "comparison": demand_state.get("comparison", {}),
                          "dispersion": demand_state["dispersion"]},

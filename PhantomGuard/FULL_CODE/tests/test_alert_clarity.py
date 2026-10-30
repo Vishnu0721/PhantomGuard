@@ -7,6 +7,7 @@ from src.alert_clarity import (
     evidence_label,
     manager_brief,
     next_action,
+    overview_why_bullets,
     short_reason,
     today_management_action,
 )
@@ -70,3 +71,17 @@ def test_today_action_uses_real_counts():
     assert "Alpha" in msg
     assert "probability" in msg.lower()
     assert today_management_action(pd.DataFrame()).startswith("No shelf-check")
+
+
+def test_overview_why_bullets_honest_no_fake_spike():
+    lines = overview_why_bullets(_row(peer_ratio_7=0.9, expected_units_in_streak=8))
+    blob = " ".join(lines).lower()
+    assert "12 day" in blob and "5 units" in blob
+    assert "peer" in blob
+    assert "not recorded yet" in blob or "physical" in blob
+    assert "240%" not in blob and "sales spike" not in blob
+    with_count = overview_why_bullets(
+        _row(),
+        {"available": True, "system_on_hand": 14.0, "physical_count": 12.0, "variance": 2.0},
+    )
+    assert any("variance +2" in x for x in with_count)

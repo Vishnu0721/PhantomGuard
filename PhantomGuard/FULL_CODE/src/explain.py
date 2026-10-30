@@ -4,6 +4,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
+from .anomaly_detection import model_feature_names
 from .feature_engineering import MODEL_FEATURES
 
 FEATURE_LABELS = {
@@ -16,6 +17,9 @@ FEATURE_LABELS = {
     "store_zero_share": "store-wide zero sales", "trend_ratio": "recent demand trend",
     "receipt_before_streak": "delivery just before sales stopped", "discount_pct": "discount",
     "dow": "day of week", "velocity_code": "sales speed band",
+    "anomaly_ratio": "silence length × normal demand",
+    "promo_pressure": "promo days × demand during silence",
+    "missed_units_per_day": "expected units missed per silent day",
 }
 
 
@@ -96,17 +100,22 @@ def add_reason_codes(alerts: pd.DataFrame) -> pd.DataFrame:
 
 def model_drivers(model, X: pd.DataFrame, top: int = 3) -> list[str]:
     """Top feature contributions from LightGBM (SHAP-style pred_contrib). Empty if unsupported."""
+    feats = model_feature_names(model) if model is not None else list(MODEL_FEATURES)
+    missing = [c for c in feats if c not in X.columns]
+    if missing:
+        return [""] * len(X)
+    mat = X[feats].astype(float)
     try:
-        contrib = model.predict(X[MODEL_FEATURES].astype(float), pred_contrib=True)
+        contrib = model.predict(mat, pred_contrib=True)
     except Exception:
         try:
-            contrib = model.booster_.predict(X[MODEL_FEATURES].astype(float), pred_contrib=True)
+            contrib = model.booster_.predict(mat, pred_contrib=True)
         except Exception:
             return [""] * len(X)
-    contrib = np.asarray(contrib)[:, : len(MODEL_FEATURES)]
+    contrib = np.asarray(contrib)[:, : len(feats)]
     out = []
     for row in contrib:
         order = np.argsort(-np.abs(row))[:top]
-        out.append("; ".join(f"{FEATURE_LABELS.get(MODEL_FEATURES[i], MODEL_FEATURES[i])} "
+        out.append("; ".join(f"{FEATURE_LABELS.get(feats[i], feats[i])} "
                              f"({'+' if row[i] > 0 else '-'}{abs(row[i]):.2f})" for i in order))
     return out

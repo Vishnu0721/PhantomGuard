@@ -79,6 +79,10 @@ h1, h2, h3, h4, .pg-title, .pg-sec .t, .pg-card .value, .pg-brand .n {
 .block-container {padding-top:1.15rem; padding-bottom:1.4rem; max-width:100% !important;
                   padding-left:clamp(0.85rem, 1.6vw, 2rem); padding-right:clamp(0.85rem, 1.6vw, 2rem);}
 [data-testid="stHorizontalBlock"] {align-items:stretch;}
+/* Even gutters when separate KPI cards sit in Streamlit columns */
+[data-testid="stHorizontalBlock"]:has(.pg-card) {gap:12px !important;}
+[data-testid="stHorizontalBlock"]:has(.pg-card) > [data-testid="stColumn"] > div,
+[data-testid="stHorizontalBlock"]:has(.pg-card) > [data-testid="column"] > div {height:100%;}
 @media (max-width: 900px) {
   .pg-kpis {grid-template-columns:1fr 1fr !important;}
   .pg-kpi:nth-child(odd) {border-left:none !important;}
@@ -114,6 +118,11 @@ div[class*="st-key-so_detail"] {padding:18px 18px 16px 18px !important;}
 div[class*="st-key-so_detail"] [data-testid="stVerticalBlock"] {gap:0.65rem !important;}
 div[class*="st-key-so_detail"] .stButton > button {margin-top:2px;}
 div[class*="st-key-so_list"] {padding:14px 14px 12px 14px !important;}
+/* Overview headers: no side accent (keeps title/chips/KPIs on one left edge) */
+div[class*="st-key-so_ov_header"], div[class*="st-key-pq_ov_header"] {
+  border-left:none !important; background:transparent !important; box-shadow:none !important;
+  padding:0 !important; margin:0 0 4px 0 !important;
+}
 
 /* Forms / radios / inputs inside cards — same surface, no grey-canvas bleed */
 div[class*="st-key-card"] [data-testid="stForm"] {background:transparent !important; border:none !important;
@@ -172,12 +181,65 @@ section[data-testid="stSidebar"] > div,
 .pg-eyebrow {color:{brand}; font-size:.68rem; font-weight:700; letter-spacing:.12em; text-transform:uppercase;}
 .pg-title {color:{text}; font-size:1.5rem; font-weight:800; line-height:1.15; margin:1px 0 2px 0;}
 .pg-sub {color:{text_muted}; font-size:.875rem; line-height:1.35;}
-.pg-chips {display:flex; gap:8px; flex-wrap:wrap; margin:0 0 12px 0;}
+.pg-chips {display:flex; gap:8px; flex-wrap:wrap; margin:0 0 12px 0; align-items:center;}
 .pg-chip {display:inline-flex; align-items:center; gap:6px; padding:4px 12px; border-radius:9999px;
-          font-size:.78rem; font-weight:600; border:1px solid {border}; background:{surface}; color:{text_muted};}
+          font-size:.78rem; font-weight:600; border:1px solid {border}; background:{surface}; color:{text_muted};
+          line-height:1.25; white-space:nowrap;}
 .pg-chip.brand {background:{brand_soft}; border-color:{brand_soft_strong}; color:{brand};}
 .pg-chip.warn {background:{warn_soft}; border-color:{warn}40; color:{warn};}
 .pg-chip.ok {background:{ok_soft}; border-color:{ok}40; color:{ok};}
+/* In-page Overview header — one flex row so badges don't float in a Streamlit column */
+.pg-ov-head {display:flex; justify-content:space-between; align-items:flex-start; gap:16px;
+             width:100%; margin:0 0 14px 0; box-sizing:border-box;}
+.pg-ov-head .left {flex:1 1 auto; min-width:0;}
+.pg-ov-head .right {flex:0 0 auto; display:flex; flex-direction:column; align-items:flex-end; gap:8px;
+                    max-width:42%;}
+.pg-ov-head .right .pg-chips {justify-content:flex-end; margin:0;}
+.pg-ov-head .pg-item-title {margin:0; line-height:1.25;}
+.pg-ov-head .pg-chips {margin:8px 0 0 0;}
+.pg-ov-head .pg-item-meta {margin-top:8px;}
+/* Equal evidence cards (avoids uneven Streamlit column gutters) */
+.pg-kpi-grid {display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:12px;
+              margin:0 0 14px 0; width:100%; box-sizing:border-box;}
+.pg-kpi-grid > .pg-card {margin:0; min-width:0;}
+@media (max-width: 980px) {
+  .pg-kpi-grid {grid-template-columns:1fr 1fr;}
+  .pg-ov-head {flex-direction:column; align-items:stretch;}
+  .pg-ov-head .right {max-width:100%; align-items:flex-start;}
+  .pg-ov-head .right .pg-chips {justify-content:flex-start;}
+}
+@media (max-width: 640px) {
+  .pg-kpi-grid {grid-template-columns:1fr;}
+}
+/* Tabs: keep panel content flush with page left edge */
+div[data-testid="stTabs"] [data-baseweb="tab-panel"] {padding-left:0 !important; padding-right:0 !important;}
+div[data-testid="stTabs"] {margin-top:2px;}
+/* Evidence block inside Overview — same width as KPI grid */
+.pg-ev-block {background:{surface}; border:1px solid {border}; border-radius:12px; box-shadow:{shadow};
+              padding:12px 14px; margin:0 0 14px 0; width:100%; box-sizing:border-box;}
+.pg-ev-block .pg-why:first-child {padding-top:0;}
+.pg-ev-block .pg-why:last-child {padding-bottom:0;}
+/* Interactive Overview: action strip + honest compare meter */
+.pg-toolbar {display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:0 0 12px 0;
+             padding:10px 12px; background:{surface}; border:1px solid {border}; border-radius:12px;
+             box-shadow:{shadow}; box-sizing:border-box; width:100%;}
+.pg-toolbar .hint {color:{subtle}; font-size:.75rem; margin-left:auto; line-height:1.3;}
+.pg-meter {background:{surface}; border:1px solid {border}; border-radius:12px; box-shadow:{shadow};
+           padding:12px 14px; margin:0 0 14px 0; width:100%; box-sizing:border-box;}
+.pg-meter .lab {color:{subtle}; font-size:.68rem; font-weight:700; letter-spacing:.08em;
+                text-transform:uppercase; margin:0 0 8px 0;}
+.pg-meter .row {display:flex; justify-content:space-between; gap:12px; font-size:.82rem; color:{text_muted};
+                margin:0 0 6px 0;}
+.pg-meter .row b {color:{text}; font-variant-numeric:tabular-nums;}
+.pg-meter .track {height:10px; border-radius:9999px; background:{muted}; overflow:hidden; border:1px solid {border};}
+.pg-meter .fill {height:100%; border-radius:9999px; background:{brand}; min-width:0;}
+.pg-meter .fill.warn {background:{warn};}
+.pg-meter .cap {color:{subtle}; font-size:.72rem; margin:8px 0 0 0; line-height:1.35;}
+.pg-checklist {background:{surface}; border:1px solid {border}; border-radius:12px; box-shadow:{shadow};
+               padding:10px 14px 6px; margin:0 0 14px 0; width:100%; box-sizing:border-box;}
+.pg-checklist .lab {color:{brand}; font-size:.68rem; font-weight:700; letter-spacing:.1em;
+                    text-transform:uppercase; margin:0 0 4px 0;}
+
 .pg-key {font-family:ui-monospace,"Cascadia Mono",Consolas,monospace; font-size:.78rem; color:{text_muted};
          background:{muted}; border:1px solid {border}; border-radius:8px; padding:4px 8px; display:inline-block;
          overflow-wrap:anywhere;}
@@ -257,8 +319,9 @@ section[data-testid="stSidebar"] > div,
          letter-spacing:.03em; text-transform:uppercase; background:{brand_soft}; color:{brand};
          border:1px solid {brand_soft_strong}; line-height:1.35; overflow-wrap:anywhere;}
 .pg-tag.warn {background:{warn_soft}; color:{warn}; border-color:{warn}40;}
-.pg-item-title {font-family:"Plus Jakarta Sans","Inter",sans-serif; font-weight:800; font-size:1.05rem; color:{text};}
-.pg-item-meta {color:{text_muted}; font-size:.82rem; margin-top:2px;}
+.pg-item-title {font-family:"Plus Jakarta Sans","Inter",sans-serif; font-weight:800; font-size:1.05rem;
+                color:{text}; line-height:1.25; margin:0;}
+.pg-item-meta {color:{text_muted}; font-size:.82rem; margin-top:2px; line-height:1.35;}
 .pg-kv {display:grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap:8px; margin:12px 0;}
 .pg-kv div {background:{muted}; border:1px solid {border}; border-radius:8px; padding:8px 10px; min-width:0;}
 .pg-so-block.hint {color:{subtle}; font-size:.78rem; line-height:1.45; margin:6px 0 0 0;}
@@ -541,8 +604,96 @@ def kpi_strip(items: list[tuple[str, str, str]]) -> None:
 
 def kpi(col, label: str, value: str, sub: str = "", accent: bool = False, accent_ok: bool = False) -> None:
     klass = " accent-ok" if accent_ok else (" accent" if accent else "")
-    col.markdown(f'<div class="pg-card{klass}"><div class="label">{label}</div>'
-                 f'<div class="value">{value}</div><div class="sub">{sub}</div></div>', unsafe_allow_html=True)
+    col.markdown(f'<div class="pg-card{klass}"><div class="label">{html.escape(label)}</div>'
+                 f'<div class="value">{html.escape(value)}</div>'
+                 f'<div class="sub">{html.escape(sub)}</div></div>', unsafe_allow_html=True)
+
+
+def overview_header(*, title: str, chips_html: str = "", meta_html: str = "", right_html: str = "") -> None:
+    """Single-row Overview header — title/chips left, status badges right (aligned)."""
+    st.markdown(
+        f'<div class="pg-ov-head">'
+        f'<div class="left">'
+        f'<div class="pg-item-title">{html.escape(title)}</div>'
+        f'{chips_html}'
+        f'{meta_html}'
+        f'</div>'
+        f'<div class="right">{right_html}</div>'
+        f'</div>',
+        unsafe_allow_html=True,
+    )
+
+
+def kpi_cards(items: list[tuple]) -> None:
+    """Equal-width evidence cards. Each item: (label, value, sub) or
+    (label, value, sub, accent) or (label, value, sub, accent, accent_ok)."""
+    cards = []
+    for it in items:
+        label, value, sub = it[0], it[1], it[2]
+        accent = bool(it[3]) if len(it) > 3 else False
+        accent_ok = bool(it[4]) if len(it) > 4 else False
+        klass = " accent-ok" if accent_ok else (" accent" if accent else "")
+        cards.append(
+            f'<div class="pg-card{klass}"><div class="label">{html.escape(str(label))}</div>'
+            f'<div class="value">{html.escape(str(value))}</div>'
+            f'<div class="sub">{html.escape(str(sub))}</div></div>'
+        )
+    st.markdown(f'<div class="pg-kpi-grid">{"".join(cards)}</div>', unsafe_allow_html=True)
+
+
+def evidence_block(html_body: str) -> None:
+    """Full-width evidence card aligned with the KPI grid."""
+    if not html_body:
+        return
+    st.markdown(f'<div class="pg-ev-block">{html_body}</div>', unsafe_allow_html=True)
+
+
+def compare_meter(
+    *,
+    title: str,
+    left_label: str,
+    left_value: float | int | None,
+    right_label: str,
+    right_value: float | int | None,
+    caption: str = "",
+    warn_when_left_low: bool = True,
+) -> None:
+    """Honest bar comparing two panel figures (e.g. sold vs expected). No invented metrics."""
+    try:
+        lv = float(left_value) if left_value is not None and pd.notna(left_value) else None
+    except (TypeError, ValueError):
+        lv = None
+    try:
+        rv = float(right_value) if right_value is not None and pd.notna(right_value) else None
+    except (TypeError, ValueError):
+        rv = None
+    if lv is None or rv is None or rv <= 0:
+        return
+    pct = max(0.0, min(100.0, 100.0 * lv / rv))
+    fill_cls = "fill warn" if (warn_when_left_low and pct < 50) else "fill"
+    cap_html = f'<p class="cap">{html.escape(caption)}</p>' if caption else ""
+    st.markdown(
+        f'<div class="pg-meter"><div class="lab">{html.escape(title)}</div>'
+        f'<div class="row"><span>{html.escape(left_label)} <b>{lv:.0f}</b></span>'
+        f'<span>{html.escape(right_label)} <b>{rv:.0f}</b></span></div>'
+        f'<div class="track"><div class="{fill_cls}" style="width:{pct:.1f}%"></div></div>'
+        f'{cap_html}</div>',
+        unsafe_allow_html=True,
+    )
+
+
+def checklist_box(title: str, items: list[tuple[str, str]], *, key_prefix: str) -> None:
+    """Session-local manager checklist (ops aid only — does not write audits or change ranking)."""
+    st.markdown(
+        f'<div class="pg-checklist"><div class="lab">{html.escape(title)}</div></div>',
+        unsafe_allow_html=True,
+    )
+    done = 0
+    for i, (label, help_txt) in enumerate(items):
+        k = f"{key_prefix}_{i}"
+        if st.checkbox(label, key=k, help=help_txt or None):
+            done += 1
+    st.caption(f"{done}/{len(items)} steps marked on this device — not saved to the audit store.")
 
 
 def store_labels(df: pd.DataFrame) -> dict[str, str]:
@@ -592,16 +743,21 @@ def _clip_reason_body(body: str, limit: int = 96) -> str:
     return (b[: limit - 1] + "…") if len(b) > limit else b
 
 
-def reasons_html(reasons, caveats="") -> str:
-    """Tag + short body — full blobs stay in expanders / raw fields."""
+def reasons_html(reasons, caveats="", *, clip: int | None = 96) -> str:
+    """Tag + short body. Default clips long text; pass clip=None for full evidence on Overview."""
+    def _body(b: str) -> str:
+        if clip is None:
+            return (b or "").strip()
+        return _clip_reason_body(b, clip)
+
     rows = [
         f'<div class="pg-why"><span class="pg-tag">{html.escape(t)}</span>'
-        f'<span>{html.escape(_clip_reason_body(b))}</span></div>'
+        f'<span>{html.escape(_body(b))}</span></div>'
         for t, b in split_reasons(reasons)
     ]
     rows += [
         f'<div class="pg-why"><span class="pg-tag warn">{html.escape(t)}</span>'
-        f'<span>{html.escape(_clip_reason_body(b))}</span></div>'
+        f'<span>{html.escape(_body(b))}</span></div>'
         for t, b in split_reasons(caveats)
     ]
     return "".join(rows)
