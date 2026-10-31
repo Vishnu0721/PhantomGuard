@@ -185,10 +185,10 @@ def test_innovation_metrics_shape():
                 "adaptive_inspection": {"affects_ranking": False, "count_now_ranks": 5},
             }
         },
-        official_p20=0.786855,
+        official_p20=0.792054,
     )
     assert report["cspi"]["n_cases"] == 1
-    assert report["official_p20_locked"] == 0.786855
+    assert report["official_p20_locked"] == 0.792054
     assert report["guardrails"]["adaptive_affects_ranking"] is False
 
 

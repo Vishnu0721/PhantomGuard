@@ -715,7 +715,7 @@ class IdentityStore:
                     }
             except ValueError:
                 pass
-        return None
+            return None
 
     def _mail_settings_or_error(
         self, env: dict[str, str] | None

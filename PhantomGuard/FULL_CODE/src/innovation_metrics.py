@@ -42,6 +42,8 @@ def measure_innovation_day(
     audits: pd.DataFrame | None = None,
     cfg: dict | None = None,
     official_p20: float | None = None,
+    vru_summary: dict[str, Any] | None = None,
+    count_budget_summary: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     day = pd.Timestamp(day).normalize()
     innov = (cfg or {}).get("innovations") or {}
@@ -104,6 +106,68 @@ def measure_innovation_day(
             "note": "Heuristic on audit outcome text — not official evaluate.py.",
         }
 
+    vru_cfg = innov.get("vru") or {}
+    vru_funnel: dict[str, Any] = {
+        "enabled": bool(vru_cfg.get("enabled", False)),
+        "available": False,
+        "n_certificates": 0,
+        "by_status": {},
+        "n_issued_eligible": 0,
+        "n_confirmed_audits_day": 0,
+        "cert_rate_vs_confirmed": None,
+        "note": "Ops funnel — not evaluate.py / P@20.",
+    }
+    if audits is not None and len(audits):
+        a = audits.copy()
+        if "alert_date" in a.columns:
+            a["_d"] = pd.to_datetime(a["alert_date"], errors="coerce")
+            day_aud = a[a["_d"] == day]
+        else:
+            day_aud = a.iloc[0:0]
+        if len(day_aud) and "outcome" in day_aud.columns:
+            oc = day_aud["outcome"].astype(str)
+            vru_funnel["n_confirmed_audits_day"] = int(
+                oc.str.contains("Confirmed phantom|Damaged or expired", regex=True, case=False).sum()
+            )
+
+    if isinstance(vru_summary, dict):
+        vru_funnel["available"] = True
+        vru_funnel["n_certificates"] = int(vru_summary.get("n_certificates") or 0)
+        vru_funnel["by_status"] = dict(vru_summary.get("by_status") or {})
+        vru_funnel["n_issued_eligible"] = int(vru_summary.get("n_replenishment_eligible_issued") or 0)
+        n_conf = int(vru_funnel["n_confirmed_audits_day"] or 0)
+        if n_conf:
+            vru_funnel["cert_rate_vs_confirmed"] = round(
+                float(vru_funnel["n_certificates"]) / float(n_conf), 4
+            )
+
+    cb_cfg = innov.get("count_budget") or {}
+    cb_funnel: dict[str, Any] = {
+        "enabled": bool(cb_cfg.get("enabled", False)),
+        "available": False,
+        "n_planned": 0,
+        "n_planned_and_done": 0,
+        "coverage": None,
+        "count_now_coverage": None,
+        "count_now_done_coverage": None,
+        "minutes_used": None,
+        "budget_minutes": None,
+        "note": "Ops labor plan — not evaluate.py / P@20.",
+    }
+    if isinstance(count_budget_summary, dict):
+        cb_funnel["available"] = True
+        for k in (
+            "n_planned",
+            "n_planned_and_done",
+            "coverage",
+            "count_now_coverage",
+            "count_now_done_coverage",
+            "minutes_used",
+            "budget_minutes",
+        ):
+            if k in count_budget_summary and count_budget_summary[k] is not None:
+                cb_funnel[k] = count_budget_summary[k]
+
     return {
         "day": day.strftime("%Y-%m-%d"),
         "official_p20_locked": official_p20,
@@ -121,11 +185,17 @@ def measure_innovation_day(
             "inspect_now_share": round(n_inspect / n_alerts, 4) if n_alerts else None,
             "recommendation_counts": rec_counts,
         },
+        "vru": vru_funnel,
+        "count_budget": cb_funnel,
         "suppress_quality": suppress_quality,
         "guardrails": {
             "cspi_affects_submission": bool(cspi_cfg.get("affects_submission", False)),
             "adaptive_affects_ranking": bool(ad.get("affects_ranking", False)),
-            "note": "Both must stay false while pre70_lock is on.",
+            "vru_affects_ranking": bool(vru_cfg.get("affects_ranking", False)),
+            "vru_affects_submission": bool(vru_cfg.get("affects_submission", False)),
+            "count_budget_affects_ranking": bool(cb_cfg.get("affects_ranking", False)),
+            "count_budget_affects_submission": bool(cb_cfg.get("affects_submission", False)),
+            "note": "Innovation flags must stay false while pre70_lock is on.",
         },
     }
 

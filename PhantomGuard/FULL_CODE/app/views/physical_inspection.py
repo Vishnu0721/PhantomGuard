@@ -21,6 +21,7 @@ from components.data import (
     get_dual_count_store,
     get_escalation_store,
     get_paths,
+    get_vru_store,
     load_alerts,
     load_meta,
     load_post_check_metrics,
@@ -48,12 +49,19 @@ from src.adjustment_proposals import AdjustmentSelfApprovalError, should_propose
 from src.alert_clarity import manager_brief, next_action
 from src.alert_status import RECENT_CHECK_DAYS, derive_alert_status, recent_check
 from src.audit_service import ACTIONS, CONFIRMED, OUTCOMES, confirmed_gap_rupees
-from src.auth import PERM_ACK_ESCALATION, PERM_APPROVE_ADJUSTMENT, PERM_APPROVE_DUAL_COUNT, has_permission
+from src.auth import (
+    ADMIN,
+    PERM_ACK_ESCALATION,
+    PERM_APPROVE_ADJUSTMENT,
+    PERM_APPROVE_DUAL_COUNT,
+    has_permission,
+)
 from src.case_service import STATUS_AWAITING_DUAL_COUNT, STATUS_COUNTED, STATUS_ESCALATED, STATUS_FOLLOW_UP
 from src.dual_count import DualCountSelfApprovalError, requires_dual_count
 from src.escalation import should_escalate
 from src.ops_loop import alert_key
 from src.outcome_verify import POST_CHECK_DAYS, enrich_audit_outcomes, recurrence_set
+from src.vru import CAUSE_CODES, evaluate_clearance_eligibility, vru_cfg, vru_enabled
 
 user = require_authentication()
 require_page(user, "physical_inspection")
@@ -261,6 +269,24 @@ with right, st.container(key="card_form"):
             value=None,
             help="Optional physical count of all units in the store",
         )
+        cfg_form = get_config()
+        vru_on = vru_enabled(cfg_form)
+        cause_code = None
+        backroom_checked = False
+        if vru_on:
+            st.markdown(
+                '<div class="pg-sec" style="margin-top:4px"><span class="t">VRU clearance</span>'
+                '<span class="c">required for adjustment / replenishment unlock</span></div>',
+                unsafe_allow_html=True,
+            )
+            cause_code = st.selectbox(
+                "Cause code",
+                options=[""] + list(CAUSE_CODES),
+                index=0,
+                format_func=lambda c: "(select cause)" if c == "" else c.replace("_", " ").title(),
+                help="Verified Replenishment Unlock — certificate will not issue without a cause.",
+            )
+            backroom_checked = st.checkbox("Backroom checked", value=False)
         notes = st.text_area("Notes", max_chars=1000, height=72, placeholder="Optional context for the log")
         submitted = st.form_submit_button(
             "Save inspection",
@@ -385,25 +411,80 @@ with right, st.container(key="card_form"):
                         mark_first_check=True,
                     )
 
-                # WP2.2 — adjustment proposal after confirmed count (still human-approved)
+                # WP2.2 + VRU — adjustment only after dual clear; certificate when VRU on
                 has_count = uf is not None or co is not None
-                if should_propose_adjustment(outcome=outcome, has_count=has_count) and dual_store.is_cleared(
-                    day.strftime("%Y-%m-%d"), store, a["sku_id"]
-                ):
+                dual_ok = dual_store.is_cleared(day.strftime("%Y-%m-%d"), store, a["sku_id"])
+                if should_propose_adjustment(outcome=outcome, has_count=has_count) and dual_ok:
                     proposed = float(co if co is not None else uf)
-                    pid = get_adjustment_store().create(
-                        case_id=case_id,
-                        audit_id=rid,
-                        alert_date=day.strftime("%Y-%m-%d"),
-                        store_id=str(store),
-                        sku_id=str(a["sku_id"]),
-                        system_on_hand=float(a["on_hand"]) if pd.notna(a.get("on_hand")) else None,
-                        proposed_on_hand=proposed,
-                        reason=f"{outcome} · inspection #{rid}",
-                        requested_by_user_id=user["id"],
-                        requested_by_name=who,
-                    )
-                    msg_bits.append(f"adjustment proposal #{pid} pending")
+                    cert_id = None
+                    if vru_enabled(get_config()):
+                        elig = evaluate_clearance_eligibility(
+                            outcome=outcome,
+                            units_found=uf,
+                            corrected_on_hand=co,
+                            gap_rupees=gap,
+                            dual_cleared=True,
+                            cause_code=(cause_code or None) or None,
+                            backroom_checked=bool(backroom_checked),
+                            cfg=get_config(),
+                        )
+                        if not elig["ok"]:
+                            msg_bits.append(
+                                "VRU blocked adjustment (" + ", ".join(elig["missing"]) + ")"
+                            )
+                        else:
+                            gate_row = dual_store.latest_for(
+                                day.strftime("%Y-%m-%d"), store, a["sku_id"]
+                            )
+                            dual_gate_id = int(gate_row["id"]) if gate_row else None
+                            cert = get_vru_store().issue(
+                                audit_id=rid,
+                                dual_gate_id=dual_gate_id,
+                                alert_date=day.strftime("%Y-%m-%d"),
+                                store_id=str(store),
+                                sku_id=str(a["sku_id"]),
+                                system_on_hand=float(a["on_hand"]) if pd.notna(a.get("on_hand")) else None,
+                                units_found=uf,
+                                corrected_on_hand=co,
+                                gap_rupees=float(gap) if gap is not None else None,
+                                cause_code=str(cause_code),
+                                backroom_checked=bool(backroom_checked),
+                                outcome=outcome,
+                                inspector_user_id=user["id"],
+                                inspector_name=who,
+                                cfg=get_config(),
+                            )
+                            cert_id = cert["certificate_id"]
+                            msg_bits.append(f"VRU certificate {cert_id}")
+                            pid = get_adjustment_store().create(
+                                case_id=case_id,
+                                audit_id=rid,
+                                alert_date=day.strftime("%Y-%m-%d"),
+                                store_id=str(store),
+                                sku_id=str(a["sku_id"]),
+                                system_on_hand=float(a["on_hand"]) if pd.notna(a.get("on_hand")) else None,
+                                proposed_on_hand=proposed,
+                                reason=f"{outcome} · inspection #{rid} · {cert_id}",
+                                requested_by_user_id=user["id"],
+                                requested_by_name=who,
+                                certificate_id=cert_id,
+                            )
+                            get_vru_store().attach_proposal(cert_id, pid)
+                            msg_bits.append(f"adjustment proposal #{pid} pending")
+                    else:
+                        pid = get_adjustment_store().create(
+                            case_id=case_id,
+                            audit_id=rid,
+                            alert_date=day.strftime("%Y-%m-%d"),
+                            store_id=str(store),
+                            sku_id=str(a["sku_id"]),
+                            system_on_hand=float(a["on_hand"]) if pd.notna(a.get("on_hand")) else None,
+                            proposed_on_hand=proposed,
+                            reason=f"{outcome} · inspection #{rid}",
+                            requested_by_user_id=user["id"],
+                            requested_by_name=who,
+                        )
+                        msg_bits.append(f"adjustment proposal #{pid} pending")
 
                 # WP2.3 — recurrence escalation (no auto-notify)
                 esc_min = int(ops_cfg.get("escalation_min_confirmed", 2))
@@ -467,17 +548,23 @@ if gaps:
 else:
     st.caption("No shelf count saved today — no confirmed gap ₹.")
 
-# --- Phase 2 governance panels (dual-count / adjustments / escalations) ---
+# --- Phase 2 governance panels (dual-count / adjustments / escalations / VRU) ---
 _scope = get_authorized_store_ids(user)
 _store_filter = None if _scope is None else list(_scope)
 pending_duals = dual_store.list_pending(store_ids=_store_filter)
 pending_adjs = get_adjustment_store().list_pending(store_ids=_store_filter)
 open_escs = get_escalation_store().list_open(store_ids=_store_filter)
+vru_certs: list = []
+if vru_enabled(get_config()):
+    vru_certs = get_vru_store().list_recent(store_ids=_store_filter, limit=40)
 
-if pending_duals or pending_adjs or open_escs:
+if pending_duals or pending_adjs or open_escs or vru_certs:
     st.write("")
     with st.container(key="card_phase2"):
-        section("Phase 2 controls", "dual-count · adjustment proposals · recurrence escalations")
+        section(
+            "Phase 2 controls",
+            "dual-count · adjustment proposals · VRU certificates · recurrence escalations",
+        )
         if pending_duals:
             st.markdown("**Dual-count gates (pending)**")
             for g in pending_duals[:12]:
@@ -521,14 +608,22 @@ if pending_duals or pending_adjs or open_escs:
                 can_adj = has_permission(user.get("role", ""), PERM_APPROVE_ADJUSTMENT)
                 if can_adj and c2.button("Approve", key=f"adj_ok_{p['id']}"):
                     try:
-                        get_adjustment_store().decide(
+                        out = get_adjustment_store().decide(
                             int(p["id"]),
                             approve=True,
                             actor_user_id=user["id"],
                             actor_role=user["role"],
                             note="Approved for ERP stub",
                         )
-                        st.success(f"Proposal #{p['id']} approved (ERP stub logged — no live mutate).")
+                        unlock = out.get("unlock_stub") or {}
+                        extra = ""
+                        if unlock and not unlock.get("error"):
+                            extra = f" · unlock {unlock.get('certificate_id', '')}"
+                        elif unlock and unlock.get("error"):
+                            extra = f" · unlock note: {unlock['error']}"
+                        st.success(
+                            f"Proposal #{p['id']} approved (ERP stub logged — no live mutate){extra}."
+                        )
                         st.rerun()
                     except AdjustmentSelfApprovalError as exc:
                         st.error(str(exc))
@@ -543,6 +638,29 @@ if pending_duals or pending_adjs or open_escs:
                         note="Rejected",
                     )
                     st.rerun()
+        if vru_certs:
+            st.markdown("**VRU clearance certificates**")
+            for c in vru_certs[:12]:
+                c1, c2 = st.columns([3.4, 1])
+                c1.caption(
+                    f"{c['certificate_id']} · {c['store_id']} · {c['sku_id']} · "
+                    f"{c['status']} · cause {c.get('cause_code')} · until {str(c.get('valid_until') or '')[:16]}"
+                )
+                can_revoke = (
+                    user.get("role") == ADMIN
+                    and bool(vru_cfg(get_config()).get("allow_admin_override", True))
+                    and c.get("status") == "issued"
+                )
+                if can_revoke and c2.button("Revoke", key=f"vru_rev_{c['id']}"):
+                    try:
+                        get_vru_store().revoke(
+                            str(c["certificate_id"]),
+                            note=f"Revoked by {user.get('display_name') or user['id']}",
+                        )
+                        st.success(f"Revoked {c['certificate_id']}.")
+                        st.rerun()
+                    except Exception as exc:
+                        st.error(str(exc))
         if open_escs:
             st.markdown("**Recurrence escalations (open)**")
             for e in open_escs[:12]:

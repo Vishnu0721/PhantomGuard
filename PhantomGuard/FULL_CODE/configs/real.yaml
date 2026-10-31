@@ -114,8 +114,8 @@ closure:
 
 ranking:
   top_k: 20
-  # Locked to supervised after pre-70 promote (P@20 ~78.7%). Do not flip back to hybrid
-  # without training.pre70_force_overwrite + a deliberate re-score.
+  # Official supervised after pre-70 + protect8 score-fill promote (P@20 ~79.2%).
+  # Do not flip back to hybrid without training.pre70_force_overwrite + a deliberate re-score.
   primary_detector: supervised
   # WP1.1 — quarantine lane is display/ops only unless explicitly enabled for retailer production.
   quarantine_affects_submission: false
@@ -140,11 +140,37 @@ ranking:
       max_streak: 2
       score_mult: 0.82
       max_surprise: 0.55
+    conditioned_short_zero:
+      enabled: false   # enable only via surgery --mode conditioned_short_zero; KEEP vs protect8 required
+      max_streak: 2
+      max_surprise: 0.55
+      max_peer_ratio: 0.85
+      max_expected_units_in_streak: 1.5
+      score_mult: 0.78
     peer_on_silent_store:
       enabled: false   # inactive on panel (no silent-share days)
       peer_ratio_floor: 0.5
     fill_score_mode: silence_adjusted
     # risk_x_surprise / risk_x_base_rate fills KILLED hard — do not enable for ship
+  # Relative features for fill ranking / future leakage-safe retrain — OFF until KEEP.
+  relative_features:
+    enabled: false
+    fill_blend:
+      enabled: true
+      risk_weight: 1.0
+      surprise_z_weight: 0.15
+      streak_gap_weight: 0.10
+      peer_gap_weight: 0.05
+  # Feature-only same-day limited swaps (not oracle). Off until KEEP vs protect8.
+  feature_tail_swap:
+    enabled: false
+    max_swaps_per_store_day: 2
+    challenger_rank_hi: 40
+    min_surprise_margin: 0.15
+    min_streak_margin: 1
+    min_risk_ratio: 0.92
+    weak_max_streak: 2
+    weak_max_surprise: 0.70
   # Preferred list uses shelf routing; remaining slots filled from routed-off candidates so each
   # store-day reaches 20 whenever enough eligible candidates exist (official scorer divides by 20).
   fill_short_lists: true
@@ -235,8 +261,9 @@ training:
   # Ladder experiments must keep this false; promote via scripts/ship_models.py only after P@20 gate.
   ship_models: false
   inference_only: false
-  # Freeze official pre-70 promote (P@20 ~78.7%). Full pipeline retrain refuses while true.
-  # score_dev_window / dashboard read locked reports; set pre70_force_overwrite to rebuild.
+  # Freeze pre-70 booster + official list (P@20 ~79.2% after protect8 promote).
+  # Full pipeline retrain refuses while true. score_dev_window needs --force to overwrite.
+  # Protect8 promote writes official_score_dev via scripts/promote_protect8_official.py.
   pre70_lock: true
   pre70_force_overwrite: false
 
@@ -295,6 +322,34 @@ innovations:
     suppress_min_checks: 3
     suppress_window_days: 14
     high_value_rupees: 2000
+  # VRU — Verified Replenishment Unlock (ops-only). Certificate gates adjustment + unlock packet.
+  # See docs/VRU.md. Never set affects_* true under pre70_lock.
+  vru:
+    enabled: true
+    affects_ranking: false
+    affects_submission: false
+    require_confirmed_outcome: true
+    require_physical_count: true
+    require_dual_if_gap_rupees: null   # null → use ops.dual_count_gap_rupees
+    require_cause_code: true
+    require_backroom_checked: true
+    certificate_ttl_hours: 48
+    allow_admin_override: true
+    policy_version: "vru-1"
+  # Count Budget — advisory store-day labor plan. See docs/COUNT_BUDGET.md.
+  # Never set affects_* true under pre70_lock.
+  count_budget:
+    enabled: true
+    affects_ranking: false
+    affects_submission: false
+    default_budget_minutes: 60
+    minutes_per_sku: 3.0
+    travel_pad_minutes: 0.5
+    count_now_ranks: 5          # always include when present (may slightly overrun)
+    trust_half_life_days: 7
+    min_budget_minutes: 15
+    max_budget_minutes: 180
+    policy_version: "count-budget-1"
   # Phase 3 — CSPI close reasons already wire into adaptive (see cspi_store.close_reason).
   cspi_adaptive_bridge: true
   # Phase 4 — email digests (off until you opt in; use scripts/send_ops_digest.py).

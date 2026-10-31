@@ -68,6 +68,30 @@ def test_dual_count_open_then_pending_blocks_downstream(tmp_path):
     assert store.pending_for("2026-06-01", "S1", "A") is not None
 
 
+def test_dual_count_rejected_does_not_forever_block(tmp_path):
+    import sqlite3
+    from contextlib import closing
+
+    store = DualCountStore(tmp_path / "a.db")
+    gid = store.open_gate(
+        case_id=1,
+        alert_date="2026-06-01",
+        store_id="S1",
+        sku_id="A",
+        first_audit_id=1,
+        first_user_id="u1",
+        first_user_name="A",
+        gap_rupees=8000,
+        threshold_rupees=5000,
+    )
+    # Mark rejected directly (no public reject API) — still must not forever-block WP2.2.
+    with closing(sqlite3.connect(store.db_path)) as con:
+        con.execute("UPDATE dual_count_gates SET status='rejected' WHERE id=?", (gid,))
+        con.commit()
+    assert store.is_cleared("2026-06-01", "S1", "A") is True
+    assert store.may_open_gate("2026-06-01", "S1", "A") is True
+
+
 def test_adjustment_proposal_self_approve_blocked_and_erp_stub(tmp_path):
     assert should_propose_adjustment(outcome=OUTCOMES[0], has_count=True) is True
     assert should_propose_adjustment(outcome=OUTCOMES[1], has_count=True) is False

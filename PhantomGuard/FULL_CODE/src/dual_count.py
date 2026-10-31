@@ -219,7 +219,7 @@ class DualCountStore:
             )
             con.commit()
 
-    def _latest(self, alert_date: str, store_id: str, sku_id: str) -> dict[str, Any] | None:
+    def latest_for(self, alert_date: str, store_id: str, sku_id: str) -> dict[str, Any] | None:
         with closing(self._conn()) as con:
             row = con.execute(
                 "SELECT * FROM dual_count_gates WHERE alert_date=? AND store_id=? AND sku_id=? "
@@ -227,6 +227,9 @@ class DualCountStore:
                 (str(alert_date)[:10], str(store_id), str(sku_id)),
             ).fetchone()
             return dict(row) if row else None
+
+    def _latest(self, alert_date: str, store_id: str, sku_id: str) -> dict[str, Any] | None:
+        return self.latest_for(alert_date, store_id, sku_id)
 
     def may_open_gate(self, alert_date: str, store_id: str, sku_id: str) -> bool:
         """True when there is no pending gate and none already cleared for this alert key."""
@@ -243,9 +246,12 @@ class DualCountStore:
         """True when downstream actions (case counted / adjustment) may proceed.
 
         No gate yet → True (dual-count was not required). Pending → False.
-        dual_counted / approved → True.
+        dual_counted / approved → True. Rejected → True (gate closed; a new gate
+        can be opened via may_open_gate — do not forever-block WP2.2).
         """
         row = self._latest(alert_date, store_id, sku_id)
         if row is None:
             return True
-        return row["status"] in (STATUS_DUAL_COUNTED, STATUS_APPROVED)
+        if row["status"] == STATUS_PENDING:
+            return False
+        return row["status"] in (STATUS_DUAL_COUNTED, STATUS_APPROVED, STATUS_REJECTED)

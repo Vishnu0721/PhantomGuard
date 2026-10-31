@@ -58,6 +58,17 @@ DEFAULTS: dict[str, Any] = {
         "score_mult": 0.82,
         "max_surprise": 0.55,
     },
+    # P3c — conditioned short-zero demote (joint evidence; blind short demote KILLED)
+    # Demote only when short streak looks like quiet noise: low surprise, quiet peers,
+    # and low expected units in streak (true early phantoms usually have higher demand).
+    "conditioned_short_zero": {
+        "enabled": False,
+        "max_streak": 2,
+        "max_surprise": 0.55,
+        "max_peer_ratio": 0.85,
+        "max_expected_units_in_streak": 1.5,
+        "score_mult": 0.78,
+    },
     # P4 — when local store is silent, soften double-penalize from dead peers
     "peer_on_silent_store": {
         "enabled": True,
@@ -69,7 +80,12 @@ DEFAULTS: dict[str, Any] = {
 
 def _cfg(block: Mapping[str, Any] | None) -> dict[str, Any]:
     out = {**DEFAULTS, **(block or {})}
-    for nest in ("open_silence_boost", "short_streak_demote", "peer_on_silent_store"):
+    for nest in (
+        "open_silence_boost",
+        "short_streak_demote",
+        "conditioned_short_zero",
+        "peer_on_silent_store",
+    ):
         base = dict(DEFAULTS[nest])
         user = (block or {}).get(nest) if isinstance((block or {}).get(nest), dict) else {}
         out[nest] = {**base, **(user or {})}
@@ -213,6 +229,40 @@ def apply_fill_score_adjustments(df: pd.DataFrame, silence_cfg: Mapping[str, Any
         low_surprise = (~np.isfinite(surprise)) | (surprise <= max_s)
         hit_short = (~silent) & np.isfinite(streak) & (streak <= float(short.get("max_streak", 2))) & low_surprise
         mult = np.where(hit_short, mult * float(short.get("score_mult", 0.82)), mult)
+
+    cond = cfg.get("conditioned_short_zero") or {}
+    if cond.get("enabled") and "zero_streak" in out.columns:
+        streak = pd.to_numeric(out["zero_streak"], errors="coerce").to_numpy(dtype=float)
+        surprise = (
+            pd.to_numeric(out["surprise"], errors="coerce").to_numpy(dtype=float)
+            if "surprise" in out.columns
+            else np.full(len(out), np.nan)
+        )
+        peer = (
+            pd.to_numeric(out["peer_ratio_7"], errors="coerce").to_numpy(dtype=float)
+            if "peer_ratio_7" in out.columns
+            else np.full(len(out), np.nan)
+        )
+        exp_u = (
+            pd.to_numeric(out["expected_units_in_streak"], errors="coerce").to_numpy(dtype=float)
+            if "expected_units_in_streak" in out.columns
+            else np.full(len(out), np.nan)
+        )
+        max_s = float(cond.get("max_surprise", 0.55))
+        max_peer = float(cond.get("max_peer_ratio", 0.85))
+        max_exp = float(cond.get("max_expected_units_in_streak", 1.5))
+        low_surprise = (~np.isfinite(surprise)) | (surprise <= max_s)
+        quiet_peers = (~np.isfinite(peer)) | (peer <= max_peer)
+        low_expected = (~np.isfinite(exp_u)) | (exp_u <= max_exp)
+        hit_cond = (
+            (~silent)
+            & np.isfinite(streak)
+            & (streak <= float(cond.get("max_streak", 2)))
+            & low_surprise
+            & quiet_peers
+            & low_expected
+        )
+        mult = np.where(hit_cond, mult * float(cond.get("score_mult", 0.78)), mult)
 
     peer_cfg = cfg.get("peer_on_silent_store") or {}
     if peer_cfg.get("enabled") and "peer_ratio_7" in out.columns:

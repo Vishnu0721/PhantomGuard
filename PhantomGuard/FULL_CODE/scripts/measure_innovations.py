@@ -38,6 +38,51 @@ def main() -> None:
     except Exception:
         audits = None
     p20 = load_locked_p20(paths.reports)
+    vru_summary = None
+    try:
+        from src.vru import ClearanceCertificateStore, vru_enabled
+
+        if vru_enabled(cfg):
+            vru_summary = ClearanceCertificateStore(resolve(cfg["app"]["audit_db"])).summary(
+                alert_date=pd.Timestamp(day).strftime("%Y-%m-%d")
+            )
+    except Exception:
+        vru_summary = None
+    count_budget_summary = None
+    try:
+        from src.count_budget import (
+            build_store_day_plan,
+            count_budget_cfg,
+            count_budget_enabled,
+            planned_vs_done,
+        )
+
+        if count_budget_enabled(cfg) and len(alerts):
+            day_alerts = alerts[pd.to_datetime(alerts["date"]) == pd.Timestamp(day).normalize()]
+            if len(day_alerts):
+                sid = sorted(day_alerts["store_id"].astype(str).unique())[0]
+                cb = count_budget_cfg(cfg)
+                plan = build_store_day_plan(
+                    day_alerts,
+                    store_id=sid,
+                    day=day,
+                    budget_minutes=float(cb.get("default_budget_minutes", 60)),
+                    audits=audits,
+                    cfg=cfg,
+                )
+                pvd = planned_vs_done(plan, audits)
+                count_budget_summary = {
+                    "n_planned": pvd.get("n_planned"),
+                    "n_planned_and_done": pvd.get("n_planned_and_done"),
+                    "coverage": pvd.get("coverage"),
+                    "count_now_coverage": plan.get("count_now_coverage"),
+                    "count_now_done_coverage": pvd.get("count_now_done_coverage"),
+                    "minutes_used": plan.get("minutes_used"),
+                    "budget_minutes": plan.get("budget_minutes"),
+                    "sample_store_id": sid,
+                }
+    except Exception:
+        count_budget_summary = None
     report = measure_innovation_day(
         day=day,
         alerts=alerts,
@@ -45,6 +90,8 @@ def main() -> None:
         audits=audits,
         cfg=cfg,
         official_p20=p20,
+        vru_summary=vru_summary,
+        count_budget_summary=count_budget_summary,
     )
     out = paths.reports / "innovation_metrics.json"
     write_json(report, out)

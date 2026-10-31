@@ -109,6 +109,14 @@ def get_escalation_store() -> EscalationStore:
 
 
 @st.cache_resource
+def get_vru_store():
+    """VRU clearance certificates — same audit SQLite, separate table (ops only)."""
+    from src.vru import ClearanceCertificateStore
+
+    return ClearanceCertificateStore(resolve(get_config()["app"]["audit_db"]))
+
+
+@st.cache_resource
 def get_manager_message_store():
     """Wave D peer-message drafts — same audit SQLite, separate table."""
     from src.manager_messages import ManagerMessageStore

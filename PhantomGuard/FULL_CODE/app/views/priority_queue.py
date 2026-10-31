@@ -55,6 +55,13 @@ from src.adaptive_inspection import adaptive_enabled, attach_recommendations
 from src.alert_clarity import evidence_label, next_action, short_reason
 from src.alert_status import RECENT_CHECK_DAYS, attach_queue_status, recent_check
 from src.case_service import STATUS_IN_PROGRESS
+from src.count_budget import (
+    build_store_day_plan,
+    count_budget_cfg,
+    count_budget_enabled,
+    plan_to_dataframe,
+    planned_vs_done,
+)
 from src.cspi import build_cspi_candidates, cspi_enabled
 from src.cspi_store import STATUS_CLOSED, STATUS_OPEN
 from src.ops_loop import alert_key
@@ -577,6 +584,94 @@ kpi_cards(
     ]
 )
 st.write("")
+
+# Count Budget Optimizer — advisory labor plan (never rewrites Top-20)
+if count_budget_enabled(cfg) and not today.empty:
+    cb = count_budget_cfg(cfg)
+    with st.expander("Count budget plan (advisory)", expanded=False):
+        store_opts_cb = sorted(today["store_id"].unique(), key=lambda s: names.get(s, s))
+        default_cb = store if store != "All stores" and store in store_opts_cb else store_opts_cb[0]
+        cba, cbb = st.columns([1.4, 2.0])
+        plan_store = cba.selectbox(
+            "Plan store",
+            store_opts_cb,
+            index=store_opts_cb.index(default_cb),
+            format_func=lambda s: names.get(s, s),
+            key="pq_count_budget_store",
+        )
+        budget_m = cbb.slider(
+            "Budget (minutes)",
+            min_value=int(cb.get("min_budget_minutes", 15)),
+            max_value=int(cb.get("max_budget_minutes", 180)),
+            value=int(cb.get("default_budget_minutes", 60)),
+            step=5,
+            key="pq_count_budget_minutes",
+            help="Fixed minutes/SKU + travel pad — not a walking-route optimizer (no aisle coords).",
+        )
+        plan = build_store_day_plan(
+            today,
+            store_id=str(plan_store),
+            day=day,
+            budget_minutes=float(budget_m),
+            audits=all_audits,
+            cfg=cfg,
+        )
+        pvd = planned_vs_done(plan, all_audits)
+        kpi_cards(
+            [
+                (
+                    "In plan",
+                    f"{plan['n_included']} / {plan['n_candidates']}",
+                    f"{plan['minutes_used']:.0f}m used of {plan['budget_minutes']:.0f}m",
+                ),
+                (
+                    "Count-now in plan",
+                    f"{plan['n_count_now_included']}",
+                    f"coverage {plan.get('count_now_coverage')} · Top-{plan['count_now_ranks']}",
+                ),
+                (
+                    "Planned vs done",
+                    f"{pvd.get('n_planned_and_done', 0)} / {pvd.get('n_planned', 0)}",
+                    f"coverage {pvd.get('coverage')} · same-day audits",
+                ),
+                (
+                    "Overrun",
+                    f"{plan['minutes_overrun']:.1f}m",
+                    "only when must-include Top-N exceeds budget",
+                ),
+            ]
+        )
+        st.caption(plan.get("honesty_note", ""))
+        plan_df = plan_to_dataframe(plan)
+        if len(plan_df):
+            show_plan = plan_df[
+                [
+                    c
+                    for c in (
+                        "plan_order",
+                        "included",
+                        "rank",
+                        "sku_id",
+                        "product_name",
+                        "risk_score",
+                        "value_rupees",
+                        "minutes",
+                        "priority_score",
+                        "is_count_now",
+                        "reason",
+                    )
+                    if c in plan_df.columns
+                ]
+            ].sort_values(["included", "plan_order"], ascending=[False, True], na_position="last")
+            st.dataframe(show_plan, hide_index=True, width="stretch", height=280)
+            st.download_button(
+                "Export plan CSV",
+                show_plan.to_csv(index=False).encode("utf-8"),
+                file_name=f"phantomguard_count_budget_{day:%Y%m%d}_{plan_store}.csv",
+                mime="text/csv",
+                icon=":material/download:",
+                help="Advisory only — does not change official Top-20 submission.",
+            )
 
 with st.container(key="card_queue"):
     section("Shelf-check list", "select a row → Overview (system / physical / why flagged)")

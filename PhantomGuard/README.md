@@ -3,8 +3,10 @@
 Daily Top-20 shelf-check lists for phantom inventory (system shows stock, shelf is empty) — scored by official Precision@20.
 
 **Product:** PhantomGuard · *Smarter Stores. Less Losses.*  
-**Locked public-dev P@20:** **0.786855** (pack baseline ≈ 0.40 · ceiling ≈ 0.866 · E0 reference ≈ 0.43 kept).  
-Deeper notes: [`FULL_CODE/docs/PROJECT_REPORT.md`](FULL_CODE/docs/PROJECT_REPORT.md) · [`FULL_CODE/docs/WEBSITE_GUIDE.md`](FULL_CODE/docs/WEBSITE_GUIDE.md) · [`FULL_CODE/docs/DEV_SCORE.md`](FULL_CODE/docs/DEV_SCORE.md).
+**Official public-dev P@20:** **0.792054** (pack baseline ≈ 0.40 · ceiling ≈ 0.866 · E0 reference ≈ 0.43 kept).  
+Prior locked list was 0.786855; gated **protect8** score-fill promoted (+0.52 pp). `pre70_lock` still on (no blind retrain).  
+**Full project report** (architecture, scores, planned VRU + Count Budget): [`FULL_CODE/docs/PROJECT_REPORT.md`](FULL_CODE/docs/PROJECT_REPORT.md).  
+Also: [`FULL_CODE/docs/WEBSITE_GUIDE.md`](FULL_CODE/docs/WEBSITE_GUIDE.md) · [`FULL_CODE/docs/DEV_SCORE.md`](FULL_CODE/docs/DEV_SCORE.md).
 
 ---
 
@@ -156,10 +158,10 @@ Dashboard pages: Executive Overview, Daily Priority Queue, Chain Investigations,
 | Topic | Notes / next |
 |---|---|
 | RAM | Full train ~10+ GB; prefer `--inference-only` after fetch |
-| Public-dev ≠ hidden test | Locked public-dev P@20 ~78.7%; organisers score hidden test |
+| Public-dev ≠ hidden test | Official public-dev P@20 ~79.2%; organisers score hidden test |
 | Confidence | CSV `confidence` = rank÷100 for the scorer — **not** P(phantom) |
 | Revenue / savings | Planning estimates vs verified impact from inspections |
 | Weights after clone | Must run `fetch_shipped_models.py` (or full train + `ship_models.py`) |
 | Auth | Email OTP optional; recorded stock ≠ shelf proof — every alert is a check recommendation |
 
-**Would do next:** promote only gated score-only lifts that beat locked P@20; keep Top-5 as the floor SLA; never blind-overwrite `models/shipped` from synth/pytest.
+**Would do next:** keep Top-5 as the floor SLA; only promote lifts that beat official 0.7921 under injection-safe selection; never blind-overwrite `models/shipped` from synth/pytest.

@@ -114,10 +114,53 @@ kpi_strip(
     ]
 )
 
-# Phase 5 — innovation metrics (CSPI / adaptive) — read-only; P@20 untouched
-with st.expander("Innovation metrics (CSPI · Adaptive)", expanded=False):
+# Phase 5 — innovation metrics (CSPI / adaptive / VRU / count budget) — read-only; P@20 untouched
+with st.expander("Innovation metrics (CSPI · Adaptive · VRU · Count budget)", expanded=False):
     try:
         from src.innovation_metrics import load_locked_p20, measure_innovation_day
+
+        vru_sum = None
+        try:
+            from components.data import get_vru_store
+            from src.vru import vru_enabled as _vru_on
+
+            if _vru_on(cfg):
+                # Day-scoped so cert rate matches confirmed audits that day.
+                vru_sum = get_vru_store().summary(alert_date=day.strftime("%Y-%m-%d"))
+        except Exception:
+            vru_sum = None
+
+        cb_sum = None
+        try:
+            from src.count_budget import build_store_day_plan, count_budget_cfg, count_budget_enabled, planned_vs_done
+
+            if count_budget_enabled(cfg) and len(alerts):
+                day_alerts = alerts[pd.to_datetime(alerts["date"]) == pd.Timestamp(day).normalize()]
+                if len(day_alerts):
+                    # Overview: first store by id — detailed slider lives on Priority Queue
+                    sid = sorted(day_alerts["store_id"].astype(str).unique())[0]
+                    cb = count_budget_cfg(cfg)
+                    plan = build_store_day_plan(
+                        day_alerts,
+                        store_id=sid,
+                        day=day,
+                        budget_minutes=float(cb.get("default_budget_minutes", 60)),
+                        audits=store_db.all(),
+                        cfg=cfg,
+                    )
+                    pvd = planned_vs_done(plan, store_db.all())
+                    cb_sum = {
+                        "n_planned": pvd.get("n_planned"),
+                        "n_planned_and_done": pvd.get("n_planned_and_done"),
+                        "coverage": pvd.get("coverage"),
+                        "count_now_coverage": plan.get("count_now_coverage"),
+                        "count_now_done_coverage": pvd.get("count_now_done_coverage"),
+                        "minutes_used": plan.get("minutes_used"),
+                        "budget_minutes": plan.get("budget_minutes"),
+                        "sample_store_id": sid,
+                    }
+        except Exception:
+            cb_sum = None
 
         im = measure_innovation_day(
             day=day,
@@ -126,9 +169,13 @@ with st.expander("Innovation metrics (CSPI · Adaptive)", expanded=False):
             audits=store_db.all(),
             cfg=cfg,
             official_p20=load_locked_p20(get_paths().reports),
+            vru_summary=vru_sum,
+            count_budget_summary=cb_sum,
         )
         cspi_m = im.get("cspi") or {}
         ad_m = im.get("adaptive") or {}
+        vru_m = im.get("vru") or {}
+        cb_m = im.get("count_budget") or {}
         i1, i2, i3, i4 = st.columns(4)
         kpi(i1, "CSPI cases", f"{cspi_m.get('n_cases', 0)}", f"coverage {cspi_m.get('coverage_of_multi_store_quiet')}")
         kpi(i2, "Inspect now", f"{ad_m.get('n_inspect_now', 0)}", f"of {ad_m.get('n_alerts', 0)} alerts (advisory)")
@@ -139,6 +186,42 @@ with st.expander("Innovation metrics (CSPI · Adaptive)", expanded=False):
             "adaptive recommendations",
         )
         kpi(i4, "Locked P@20", pct(im.get("official_p20_locked")), "official evaluate — not modified by innovations")
+        if vru_m.get("enabled"):
+            v1, v2, v3 = st.columns(3)
+            by = vru_m.get("by_status") or {}
+            kpi(v1, "VRU certificates", f"{vru_m.get('n_certificates', 0)}", "ops clearance store")
+            kpi(
+                v2,
+                "Issued / consumed",
+                f"{by.get('issued', 0)} / {by.get('consumed', 0)}",
+                "replenishment unlock gated",
+            )
+            kpi(
+                v3,
+                "Confirmed→cert (day)",
+                f"{vru_m.get('n_confirmed_audits_day', 0)} · rate {vru_m.get('cert_rate_vs_confirmed')}",
+                "ops funnel — not P@20",
+            )
+        if cb_m.get("enabled"):
+            b1, b2, b3 = st.columns(3)
+            kpi(
+                b1,
+                "Count budget planned",
+                f"{cb_m.get('n_planned', 0)}",
+                f"{cb_m.get('minutes_used')}m / {cb_m.get('budget_minutes')}m",
+            )
+            kpi(
+                b2,
+                "Planned vs done",
+                f"{cb_m.get('n_planned_and_done', 0)} / {cb_m.get('n_planned', 0)}",
+                f"coverage {cb_m.get('coverage')}",
+            )
+            kpi(
+                b3,
+                "Count-now plan/done",
+                f"{cb_m.get('count_now_coverage')} / {cb_m.get('count_now_done_coverage')}",
+                "sample store on Overview · full slider on Priority Queue",
+            )
         sq = im.get("suppress_quality") or {}
         if sq.get("available"):
             st.caption(

@@ -1,32 +1,28 @@
 {
-  "source": "official evaluate.py on data/raw/dev_truth.csv (pre-70 supervised promote)",
+  "source": "official evaluate.py after protect8 score-fill promote",
   "window": {
     "start": "2026-06-04",
     "end": "2026-09-02"
   },
   "baseline_dev_p20_approx": 0.4,
   "e0_dev_p20_approx": 0.433,
-  "primary_score": 0.786855,
+  "primary_score": 0.792054,
   "ceiling_precision_at_20": 0.865596,
-  "primary_score_as_share_of_ceiling": 0.909033,
-  "row_recall": 0.803982,
-  "episode_recall": 0.672594,
-  "n_hits": 18617,
+  "primary_score_as_share_of_ceiling": 0.915039,
+  "row_recall": 0.809293,
+  "episode_recall": 0.671897,
+  "n_hits": 18740,
   "n_positive_rows_in_truth": 23156,
   "n_positive_episodes_in_truth": 2868,
-  "share_of_flags_on_delisted_decoys": 0.000296,
+  "share_of_flags_on_delisted_decoys": 0.000212,
   "n_store_days_scored": 1183,
   "n_store_days_missing": 2,
   "shortlist_precision": {
     "precision_at_5": 0.9862828111769686,
     "precision_at_8": 0.9789373412362404,
-    "precision_at_20": 0.7881879762912785
+    "precision_at_20": 0.7933954276037256
   },
-  "experiment_id": "pre70_official_promote",
-  "pre70_freeze": {
-    "stamp": "20261030T210403Z",
-    "manifest": "runs/official/reports/pre70_freeze/20261030T210403Z/manifest.json",
-    "models_copy": "models/pre70_freeze/20261030T210403Z"
-  },
-  "note": "Fallback snapshot synced to locked pre-70 official. Prefer live official_score_dev.json."
+  "experiment_id": "protect8_score_fill_official_promote",
+  "previous_official_p20": 0.786855,
+  "note": "Official public-dev after gated protect8 promote. pre70_lock still true (no retrain)."
 }

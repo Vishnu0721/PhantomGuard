@@ -260,6 +260,14 @@ def main() -> None:
     ap.add_argument("--end", default="2026-09-02")
     ap.add_argument("--out", default="outputs/submission/R1_predictions_dev.csv")
     ap.add_argument("--force", action="store_true", help="Allow overwrite when training.pre70_lock is on")
+    ap.add_argument(
+        "--allow-rebuild-from-panel",
+        action="store_true",
+        help=(
+            "Required with --force when official list was protect8-promoted. "
+            "Rebuilds strata/panel ranking (NOT protect8 fill) and will drop official P@20 unless intentional."
+        ),
+    )
     args = ap.parse_args()
 
     cfg = load_config(args.config)
@@ -268,11 +276,22 @@ def main() -> None:
     if not meta or not paths.scored_panel.exists():
         sys.exit("Run scripts/run_pipeline.py first so scored_panel.parquet exists.")
 
+    score = read_json(paths.reports / "official_score_dev.json") or {}
+    full = read_json(paths.reports / "official_score_dev_full.json") or {}
+    protect8_official = bool((full.get("extras") or {}).get("protect8_promote"))
+
     if meta.get("pre70_promoted") and bool((cfg.get("training") or {}).get("pre70_lock", False)) and not args.force:
-        score = read_json(paths.reports / "official_score_dev.json") or {}
         sys.exit(
             "pre70_lock: refusing to re-score so official P@20 stays stable "
             f"(current primary_score={score.get('primary_score')}). Pass --force to override."
+        )
+    if protect8_official and args.force and not args.allow_rebuild_from_panel:
+        sys.exit(
+            "official list is protect8-promoted "
+            f"(primary_score={score.get('primary_score')}). "
+            "`score_dev_window --force` rebuilds panel/strata ranking and would replace protect8. "
+            "Re-run with --allow-rebuild-from-panel only if intentional, "
+            "or use scripts/promote_protect8_official.py to refresh the official protect8 score."
         )
 
     det = meta["primary_detector"]

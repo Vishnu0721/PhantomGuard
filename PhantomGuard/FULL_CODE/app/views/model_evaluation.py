@@ -193,6 +193,7 @@ with tab1:
             st.plotly_chart(fig, width="stretch", config={"displayModeBar": False})
             st.caption(
                 "Pack baseline and E0 (~43%) kept for comparison. "
+                "Official list = pre-70 scores + gated protect8 fill (P@20 ~79.2%). "
                 "CSV confidence = rank÷100 (not a calibrated P). Delisted = decoy, not a hit."
             )
             if p20 + 1e-9 < e0_ref:
