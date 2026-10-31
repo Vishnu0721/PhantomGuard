@@ -4,14 +4,14 @@ Same navigation pattern as Priority Queue. Domain stays demand / merch underperf
 honest Sold / Expected / Stock / Gap only. Soft manager decisions preserved.
 Does not invent phantom variance / sales-spike metrics or change ranking.
 """
+
 from __future__ import annotations
 
 import html
 
 import pandas as pd
 import streamlit as st
-
-from components.access import filter_stores_frame, require_authentication, require_page
+from components.access import filter_stores_frame, render_no_store_access_gate, require_authentication, require_page
 from components.data import (
     get_audit_store,
     get_opportunity_store,
@@ -22,9 +22,22 @@ from components.data import (
     load_series,
     pipeline_ready,
 )
-from components.ui import (checklist_box, compare_meter, evidence_block, footnote, kpi_cards, kpi_strip,
-                           no_data_message, overview_header, section, setup_page, store_labels,
-                           verify_label_chip_html)
+from components.ui import (
+    checklist_box,
+    compare_meter,
+    footnote,
+    kpi_cards,
+    kpi_strip,
+    next_step_card,
+    no_data_message,
+    overview_header,
+    section,
+    setup_page,
+    store_labels,
+    verify_label_chip_html,
+    why_card,
+)
+
 from src.opportunity_decisions import DECISIONS
 from src.outcome_verify import POST_CHECK_DAYS, enrich_audit_outcomes, recurrence_set
 from src.sales_opportunities import DIAGNOSES, enrich_opportunities, gap_score
@@ -89,10 +102,10 @@ def _render_post_check(a: pd.Series, *, audits: pd.DataFrame, alerts: pd.DataFra
         st.caption(f"Last inspection: {a['latest_audit']}")
     sku_audits = (
         audits[
-            (audits["store_id"].astype(str) == str(a["store_id"]))
-            & (audits["sku_id"].astype(str) == str(a["sku_id"]))
+            (audits["store_id"].astype(str) == str(a["store_id"])) & (audits["sku_id"].astype(str) == str(a["sku_id"]))
         ]
-        if len(audits) else audits
+        if len(audits)
+        else audits
     )
     if len(sku_audits):
         latest_a = sku_audits.sort_values("id").iloc[-1]
@@ -166,9 +179,14 @@ def _render_mini_history(store_id: str, sku_id: str, *, day: pd.Timestamp, days:
     show = win[keep].sort_values("date", ascending=False)
     st.caption(f"Last {len(show)} panel days · ending {end:%d %b %Y} (not a forecast).")
     st.dataframe(
-        show.rename(columns={
-            "date": "Date", "units_sold": "Sold", "expected_units": "Expected", "on_hand": "Stock",
-        }),
+        show.rename(
+            columns={
+                "date": "Date",
+                "units_sold": "Sold",
+                "expected_units": "Expected",
+                "on_hand": "Stock",
+            }
+        ),
         hide_index=True,
         width="stretch",
         height=int(min(360, 42 + 28 * len(show))),
@@ -191,129 +209,118 @@ def _render_detail(
     alerts: pd.DataFrame,
     dec_store,
 ) -> None:
-    """Interactive Overview — action bar, sold/expected meter, quick decision, mini history."""
-    nav_l, nav_r = st.columns([1.2, 3])
-    with nav_l:
+    """Interactive Overview — mockup-style header + 2-col body (soft ops only)."""
+    nav_l, nav_r = st.columns([3.2, 1])
+    with nav_r:
         if st.button("← Back to list", key="so_ov_back", width="stretch"):
             _clear_detail()
             st.rerun()
-    with nav_r:
-        st.caption("Soft ops signal only — not the phantom Top‑20 and not P(theft).")
+    st.caption("Soft ops signal only — not the phantom Top‑20 and not P(theft).")
 
     store_label = str(names.get(a["store_id"], a["store_id"])).split(",")[0]
     chips = [f'<span class="pg-chip brand">{html.escape(str(a["sku_id"]))}</span>']
     cat = _meta_bit(a.get("category"))
     brand = _meta_bit(a.get("brand"))
     if cat:
-        chips.append(f'<span class="pg-chip">Category: {html.escape(cat)}</span>')
+        chips.append(f'<span class="pg-chip">{html.escape(cat)}</span>')
     chips.append(f'<span class="pg-chip">{html.escape(store_label)}</span>')
     if brand:
         chips.append(f'<span class="pg-chip">{html.escape(brand)}</span>')
 
     hyp = str(a.get("hypothesis_short") or a.get("diagnosis") or "—")
     cur_dec = str(a.get("decision") or "Undecided")
-    # Status chips are display-only (not fake buttons). Decision is interactive below.
-    right_chips = [f'<span class="pg-chip brand">{html.escape(hyp)}</span>',
-                   f'<span class="pg-chip">{html.escape(cur_dec)}</span>']
+    right_chips = [
+        f'<span class="pg-chip brand">{html.escape(hyp)}</span>',
+        f'<span class="pg-chip">{html.escape(cur_dec)}</span>',
+    ]
 
     with st.container(key="so_ov_header"):
         overview_header(
             title=str(a["product_name"]),
             chips_html=f'<div class="pg-chips">{"".join(chips)}</div>',
-            meta_html=(f'<div class="pg-item-meta">{html.escape(str(lookback))}d lookback · '
-                       f'gap {_fmt_units(a.get("gap"))}</div>'),
+            meta_html=(
+                f'<div class="pg-item-meta">{html.escape(str(lookback))}d lookback · '
+                f"gap {_fmt_units(a.get('gap'))}</div>"
+            ),
             right_html=f'<div class="pg-chips">{"".join(right_chips)}</div>',
         )
 
-    t1, t2, t3 = st.columns([1.2, 1.2, 1.6])
+    t1, t2 = st.columns(2)
     if t1.button("Record check", type="primary", width="stretch", key="so_ov_btn_record"):
         st.session_state["pg_inspect_store"] = str(a["store_id"])
         st.switch_page("views/physical_inspection.py")
     if t2.button("View full history", width="stretch", key="so_ov_btn_history"):
         st.switch_page("views/sku_investigation.py")
-    if t3.button("Open Shrink / Loss Review", width="stretch", key="so_ov_btn_shrink"):
-        st.switch_page("views/shrink_review.py")
 
     tab_ov, tab_dec, tab_hist = st.tabs(["Overview", "Decision", "Daily history"])
 
     with tab_ov:
-        section("Key evidence", f"panel figures · {lookback}d ending {day:%d %b %Y}")
         sold = a.get("actual_units")
         exp = a.get("expected_units")
         stock = a.get("on_hand_asof")
         gap = a.get("gap")
-        kpi_cards([
-            ("Sold", _fmt_units(sold), "actual units in window"),
-            ("Expected", _fmt_units(exp), "panel demand estimate"),
-            ("Stock", _fmt_units(stock), "system on-hand as of date"),
-            ("Gap", _fmt_units(gap), "expected − sold (sort key)",
-             pd.notna(gap) and float(gap) > 0),
-        ])
-
-        compare_meter(
-            title="Sold vs expected (lookback window)",
-            left_label="Sold",
-            left_value=sold,
-            right_label="Expected",
-            right_value=exp,
-            caption="Bar = sold ÷ expected from the panel. Hypothesis only until a shelf check.",
+        kpi_cards(
+            [
+                ("Sold", _fmt_units(sold), "actual units in window"),
+                ("Expected", _fmt_units(exp), "panel demand estimate"),
+                ("Stock", _fmt_units(stock), "system on-hand as of date"),
+                ("Gap", _fmt_units(gap), "expected − sold (sort key)", pd.notna(gap) and float(gap) > 0),
+            ]
         )
 
-        section("Full evidence", "hypothesis only — unconfirmed until checked")
-        ev_filt = st.radio(
-            "Evidence filter",
-            ["All", "Evidence", "Notes"],
-            horizontal=True,
-            key="so_ov_ev_filt",
-            label_visibility="collapsed",
-        )
-        evidence = _meta_bit(a.get("evidence"))
-        note = _meta_bit(a.get("hypothesis_note"))
-        code = _meta_bit(a.get("diagnosis_code"))
-        ev_rows = []
-        if ev_filt in ("All", "Evidence") and evidence:
-            ev_rows.append(
-                f'<div class="pg-why"><span class="pg-tag">Evidence</span>'
-                f'<span>{html.escape(evidence)}</span></div>'
+        left, right = st.columns([1.35, 1.0], gap="medium")
+        with left:
+            evidence = _meta_bit(a.get("evidence"))
+            note = _meta_bit(a.get("hypothesis_note"))
+            code = _meta_bit(a.get("diagnosis_code"))
+            why_rows = []
+            if evidence:
+                why_rows.append(
+                    f'<div class="pg-why"><span class="pg-tag">Evidence</span>'
+                    f"<span>{html.escape(evidence)}</span></div>"
+                )
+            if note:
+                why_rows.append(
+                    f'<div class="pg-why"><span class="pg-tag warn">Note</span><span>{html.escape(note)}</span></div>'
+                )
+            if code:
+                label = DIAGNOSES.get(code, {}).get("label", code)
+                why_rows.append(
+                    f'<div class="pg-why"><span class="pg-tag">{html.escape(code)}</span>'
+                    f"<span>{html.escape(label)}</span></div>"
+                )
+            why_card(
+                "Why this was flagged",
+                "".join(why_rows) or '<div class="pg-why"><span>No evidence text yet.</span></div>',
             )
-        if ev_filt in ("All", "Notes") and note:
-            ev_rows.append(
-                f'<div class="pg-why"><span class="pg-tag warn">Note</span>'
-                f'<span>{html.escape(note)}</span></div>'
+            compare_meter(
+                title="Sold vs expected (lookback window)",
+                left_label="Sold",
+                left_value=sold,
+                right_label="Expected",
+                right_value=exp,
+                caption="Hypothesis only until a shelf check.",
             )
-        if ev_filt == "All" and code:
-            label = DIAGNOSES.get(code, {}).get("label", code)
-            ev_rows.append(
-                f'<div class="pg-why"><span class="pg-tag">{html.escape(code)}</span>'
-                f'<span>{html.escape(label)}</span></div>'
+            # Post-check notes only — do not repeat the same why_rows again.
+            with st.expander("After a shelf check", expanded=False):
+                _render_post_check(a, audits=audits, alerts=alerts, day=day)
+
+        with right:
+            next_step_card(
+                title=str(a.get("recommended_action") or "Check shelf + backroom"),
+                meta=f"{hyp} · decision currently {cur_dec}",
+                risk_line="Accept / Defer / Reject does not move stock",
             )
-        if ev_rows:
-            evidence_block("".join(ev_rows))
-        else:
-            st.info("No evidence text in this filter.")
-
-        st.markdown(
-            f'<div class="pg-action"><div class="lab">Do next</div>'
-            f'<p class="body">{html.escape(str(a.get("recommended_action") or "—"))}</p></div>',
-            unsafe_allow_html=True,
-        )
-        _render_post_check(a, audits=audits, alerts=alerts, day=day)
-
-        # Quick soft decision on Overview (same store as Decision tab — soft only).
-        section("Quick decision", "Accept / Defer / Reject — does not move stock")
-        q_default = list(DECISIONS).index(cur_dec) if cur_dec in DECISIONS else 0
-        q_dec = st.radio(
-            "Quick decision",
-            DECISIONS,
-            index=q_default,
-            horizontal=True,
-            key=f"so_quick_dec_{a['store_id']}_{a['sku_id']}",
-            label_visibility="collapsed",
-        )
-        q1, q2 = st.columns([2, 1])
-        with q1:
-            st.caption(f"Current saved: **{cur_dec}** · full notes on the Decision tab")
-        with q2:
+            section("Quick decision", "soft only")
+            q_default = list(DECISIONS).index(cur_dec) if cur_dec in DECISIONS else 0
+            q_dec = st.radio(
+                "Quick decision",
+                DECISIONS,
+                index=q_default,
+                horizontal=True,
+                key=f"so_quick_dec_{a['store_id']}_{a['sku_id']}",
+                label_visibility="collapsed",
+            )
             if st.button("Save", type="primary", width="stretch", key="so_ov_quick_save"):
                 rid = dec_store.record(
                     as_of_date=day.strftime("%Y-%m-%d"),
@@ -328,16 +335,16 @@ def _render_detail(
                 )
                 st.success(f"Saved #{rid}: **{q_dec}**")
                 st.rerun()
-
-        checklist_box(
-            "Manager checklist",
-            [
-                ("Confirm shelf / facing", "Availability before demand/merch conclusions"),
-                ("Review promo / placement if shelf OK", "Demand / merch hypothesis only"),
-                ("Save Accept / Defer / Reject", "Soft decision — never auto-writes stock"),
-            ],
-            key_prefix=f"so_chk_{a['store_id']}_{a['sku_id']}",
-        )
+            st.caption(f"Current saved: **{cur_dec}** · full notes on the Decision tab")
+            checklist_box(
+                "Manager checklist",
+                [
+                    ("Confirm shelf / facing", "Availability before demand/merch conclusions"),
+                    ("Review promo / placement if shelf OK", "Demand / merch hypothesis only"),
+                    ("Save Accept / Defer / Reject", "Soft decision — never auto-writes stock"),
+                ],
+                key_prefix=f"so_chk_{a['store_id']}_{a['sku_id']}",
+            )
 
     with tab_dec:
         _render_decision_form(a, day=day, lookback=lookback, dec_store=dec_store)
@@ -345,7 +352,8 @@ def _render_detail(
     with tab_hist:
         section("Recent panel days", "sold / expected / stock from scored panel")
         hist_days = st.radio(
-            "Window", [7, 14, 28],
+            "Window",
+            [7, 14, 28],
             index=0 if lookback == 7 else (1 if lookback == 14 else 2),
             horizontal=True,
             key="so_ov_hist_days",
@@ -367,11 +375,13 @@ if not pipeline_ready():
     no_data_message()
     st.stop()
 
+render_no_store_access_gate(user, page_title="Sales Opportunities")
+
 meta, alerts = load_meta(), load_alerts()
 alerts = filter_stores_frame(alerts, user)
 if alerts.empty:
     setup_page("Sales Opportunities")
-    st.warning("No stores assigned to your account.")
+    st.info("No alerts in your assigned stores for the available data window.")
     st.stop()
 day = pd.Timestamp(st.session_state.get("pg_date", alerts["date"].max()))
 names = store_labels(alerts)
@@ -381,9 +391,11 @@ dec_store = get_opportunity_store()
 detail_mode = _detail_active()
 setup_page(
     "Sales Opportunities",
-    ("Opportunity overview — Back to list returns to underperformers."
-     if detail_mode else
-     "Sales lagging expected demand — select a row for Overview."),
+    (
+        "Opportunity overview — Back to list returns to underperformers."
+        if detail_mode
+        else "Sales lagging expected demand — select a row for Overview."
+    ),
     meta,
     day,
 )
@@ -414,9 +426,7 @@ else:
     store = st.session_state.get("so_store", "All stores")
     if store not in store_opts:
         store = "All stores"
-    lookback = int(st.session_state.get("so_ov_lookback")
-                   or st.session_state.get("so_lookback")
-                   or 7)
+    lookback = int(st.session_state.get("so_ov_lookback") or st.session_state.get("so_lookback") or 7)
     limit = int(st.session_state.get("so_limit") or 80)
     dec_filter = []
 
@@ -444,9 +454,7 @@ if len(opp) and "store_id" in opp.columns:
 opp["gap"] = opp.apply(gap_score, axis=1)
 opp = opp.sort_values("gap", ascending=False).reset_index(drop=True)
 opp["store_label"] = opp["store_id"].map(lambda s: names.get(s, s))
-opp["hypothesis_short"] = opp["diagnosis_code"].map(
-    lambda c: DIAGNOSES.get(c, {}).get("short", c)
-)
+opp["hypothesis_short"] = opp["diagnosis_code"].map(lambda c: DIAGNOSES.get(c, {}).get("short", c))
 
 latest_map: dict[tuple[str, str], str] = {}
 if len(audits):
@@ -457,9 +465,7 @@ if len(audits):
         a = a.sort_values("id")
     for r in a.itertuples(index=False):
         latest_map[(str(r.store_id), str(r.sku_id))] = str(getattr(r, "outcome", "") or "")
-opp["latest_audit"] = [
-    latest_map.get((str(r.store_id), str(r.sku_id)), "") for r in opp.itertuples(index=False)
-]
+opp["latest_audit"] = [latest_map.get((str(r.store_id), str(r.sku_id)), "") for r in opp.itertuples(index=False)]
 opp["audit_logged"] = opp["latest_audit"].map(lambda x: "Yes" if x else "No")
 
 dec_today = dec_store.latest_for_as_of(day)
@@ -471,12 +477,10 @@ if len(dec_today):
             "manager": getattr(r, "manager", None),
         }
 opp["decision"] = [
-    dec_map.get((str(r.store_id), str(r.sku_id)), {}).get("decision", "Undecided")
-    for r in opp.itertuples(index=False)
+    dec_map.get((str(r.store_id), str(r.sku_id)), {}).get("decision", "Undecided") for r in opp.itertuples(index=False)
 ]
 opp["decision_by"] = [
-    dec_map.get((str(r.store_id), str(r.sku_id)), {}).get("manager") or ""
-    for r in opp.itertuples(index=False)
+    dec_map.get((str(r.store_id), str(r.sku_id)), {}).get("manager") or "" for r in opp.itertuples(index=False)
 ]
 
 # ---- Detail mode (in-page Overview) ----
@@ -500,16 +504,17 @@ if detail_mode:
 # ---- Table mode (full width, no side panel) ----
 by_code = opp["diagnosis_code"].value_counts()
 dec_sum = dec_store.summary(day)
-kpi_strip([
-    ("Underperformers", f"{len(opp):,}", f"{lookback}d ending {day:%d %b}"),
-    ("Shelf checks", f"{int(by_code.get('shelf_availability', 0)):,}", "stock > 0 · sales ≪ expected"),
-    ("Accepted", f"{dec_sum['accepted']:,}",
-     f"deferred {dec_sum['deferred']} · rejected {dec_sum['rejected']}"),
-    ("Inspection logged", f"{int((opp['audit_logged'] == 'Yes').sum()):,}", "any prior shelf check"),
-])
+kpi_strip(
+    [
+        ("Underperformers", f"{len(opp):,}", f"{lookback}d ending {day:%d %b}"),
+        ("Shelf checks", f"{int(by_code.get('shelf_availability', 0)):,}", "stock > 0 · sales ≪ expected"),
+        ("Accepted", f"{dec_sum['accepted']:,}", f"deferred {dec_sum['deferred']} · rejected {dec_sum['rejected']}"),
+        ("Inspection logged", f"{int((opp['audit_logged'] == 'Yes').sum()):,}", "any prior shelf check"),
+    ]
+)
 
 with st.expander("Diagnosis rules (not a model)", expanded=False):
-    for code, d in DIAGNOSES.items():
+    for _code, d in DIAGNOSES.items():
         st.caption(f"**{d['short']}** → {d['action']}")
 
 code_filter = st.multiselect(
@@ -567,12 +572,10 @@ if sel:
     _open_detail(chosen["store_id"], chosen["sku_id"], lookback=int(lookback))
     st.rerun()
 
-st.caption(
-    "Loss follow-up after a counted inspection also appears on **Shrink / Loss Review** "
-    "(system − physical). This page stays for demand / merch / data underperformance."
-)
-if st.button("Open Shrink / Loss Review", key="so_to_shrink"):
-    st.switch_page("views/shrink_review.py")
+st.caption("This page is for demand / merch / data underperformance — soft ops signal only, not the phantom Top-20.")
 
-footnote(meta, "Select a row to open Overview on this page (no side panel). "
-               "Soft decisions only. Does not retrain models or change the hybrid ranking.")
+footnote(
+    meta,
+    "Select a row to open Overview on this page (no side panel). "
+    "Soft decisions only. Does not retrain models or change the hybrid ranking.",
+)

@@ -1,4 +1,5 @@
 """P3–P7 / E2–E6 gated helpers (no full retrain)."""
+
 from __future__ import annotations
 
 import pandas as pd
@@ -11,11 +12,13 @@ from src.holdout_lift import measure_holdout_lift
 
 
 def test_confidence_lanes_rank_policy():
-    df = pd.DataFrame([
-        {"date": "2026-01-01", "store_id": "S1", "sku_id": "A", "rank": 1, "lane": "actionable", "risk_score": 90},
-        {"date": "2026-01-01", "store_id": "S1", "sku_id": "B", "rank": 6, "lane": "actionable", "risk_score": 50},
-        {"date": "2026-01-01", "store_id": "S1", "sku_id": "C", "rank": 2, "lane": "quarantine", "risk_score": 80},
-    ])
+    df = pd.DataFrame(
+        [
+            {"date": "2026-01-01", "store_id": "S1", "sku_id": "A", "rank": 1, "lane": "actionable", "risk_score": 90},
+            {"date": "2026-01-01", "store_id": "S1", "sku_id": "B", "rank": 6, "lane": "actionable", "risk_score": 50},
+            {"date": "2026-01-01", "store_id": "S1", "sku_id": "C", "rank": 2, "lane": "quarantine", "risk_score": 80},
+        ]
+    )
     out = assign_confidence_lanes(df, count_now_ranks=5)
     assert out.loc[0, "confidence_lane"] == LANE_COUNT_NOW
     assert out.loc[1, "confidence_lane"] == LANE_VERIFY
@@ -32,17 +35,35 @@ def test_e2_recipes_apply():
 
 
 def test_audit_label_frame_and_holdout_lift_empty():
-    audits = pd.DataFrame([
-        {"id": 1, "alert_date": "2026-01-01", "store_id": "S1", "sku_id": "A",
-         "outcome": "Confirmed phantom - shelf empty"},
-        {"id": 2, "alert_date": "2026-01-01", "store_id": "S1", "sku_id": "B",
-         "outcome": "Item found on shelf (false alert)"},
-    ])
+    audits = pd.DataFrame(
+        [
+            {
+                "id": 1,
+                "alert_date": "2026-01-01",
+                "store_id": "S1",
+                "sku_id": "A",
+                "outcome": "Confirmed phantom - shelf empty",
+            },
+            {
+                "id": 2,
+                "alert_date": "2026-01-01",
+                "store_id": "S1",
+                "sku_id": "B",
+                "outcome": "Item found on shelf (false alert)",
+            },
+        ]
+    )
     lab = build_audit_training_frame(audits)
     assert len(lab) == 2 and set(lab["is_phantom"]) == {0, 1}
-    alerts = tag_holdout_arms(pd.DataFrame([
-        {"date": "2026-01-01", "store_id": "S1", "sku_id": "A", "alert_rank": 10},
-        {"date": "2026-01-01", "store_id": "S1", "sku_id": "B", "alert_rank": 12},
-    ]), holdout_share=0.5, urgent_rank_max=5)
+    alerts = tag_holdout_arms(
+        pd.DataFrame(
+            [
+                {"date": "2026-01-01", "store_id": "S1", "sku_id": "A", "alert_rank": 10},
+                {"date": "2026-01-01", "store_id": "S1", "sku_id": "B", "alert_rank": 12},
+            ]
+        ),
+        holdout_share=0.5,
+        urgent_rank_max=5,
+    )
     lift = measure_holdout_lift(alerts, audits)
     assert lift.get("available") in (True, False)  # available if arms overlap audits

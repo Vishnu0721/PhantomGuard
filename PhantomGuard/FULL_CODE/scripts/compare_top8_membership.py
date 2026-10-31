@@ -1,7 +1,8 @@
 """Phase 1 / 7 — Compare Top-8 membership vs frozen E0.
 
-  py -3.11 scripts/compare_top8_membership.py --candidate path/to/alerts_or_top8.csv
+py -3.11 scripts/compare_top8_membership.py --candidate path/to/alerts_or_top8.csv
 """
+
 from __future__ import annotations
 
 import argparse

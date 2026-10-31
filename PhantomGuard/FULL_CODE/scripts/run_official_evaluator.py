@@ -3,6 +3,7 @@
 The official script is called unchanged as a subprocess; this project never re-implements it.
 Arguments are configured in evaluation.official_evaluator_args ({predictions} is substituted).
 """
+
 from __future__ import annotations
 
 import argparse
@@ -25,13 +26,16 @@ def main() -> None:
     evaluator = resolve(cfg["evaluation"]["official_evaluator_path"])
     preds = Path(args.predictions) if args.predictions else paths.root / cfg["export"]["path"]
     if not evaluator.exists():
-        print(f"Official evaluator not found at {evaluator}.\n"
-              "Copy the supplied evaluate.py there (unchanged) and set evaluation.official_evaluator_args.")
+        print(
+            f"Official evaluator not found at {evaluator}.\n"
+            "Copy the supplied evaluate.py there (unchanged) and set evaluation.official_evaluator_args."
+        )
         sys.exit(2)
     if not preds.exists():
         sys.exit(f"Predictions not found: {preds}. Run scripts/export_predictions.py first.")
-    cmd = [sys.executable, str(evaluator)] + [a.replace("{predictions}", str(preds))
-                                               for a in cfg["evaluation"]["official_evaluator_args"]]
+    cmd = [sys.executable, str(evaluator)] + [
+        a.replace("{predictions}", str(preds)) for a in cfg["evaluation"]["official_evaluator_args"]
+    ]
     print("Running:", " ".join(cmd))
     proc = subprocess.run(cmd, capture_output=True, text=True, cwd=evaluator.parent)
     out = proc.stdout + ("\n[stderr]\n" + proc.stderr if proc.stderr else "")

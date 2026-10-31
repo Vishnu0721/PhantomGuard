@@ -1,7 +1,7 @@
 """Phase A — gated stratified Top-K."""
+
 from __future__ import annotations
 
-import numpy as np
 import pandas as pd
 
 from src.list_strata import apply_list_strata, early_candidate_mask
@@ -28,30 +28,34 @@ STRATA = {
 def _frame():
     # 6 candidates same store-day: 3 late high-score safe, 2 gated early, 1 weak early (should not enter early pool)
     rows = []
-    for i, (sku, streak, sur, base, band, score) in enumerate([
-        ("SAFE1", 10, 5.0, 2.0, "fast", 90),
-        ("SAFE2", 8, 4.0, 1.5, "medium", 80),
-        ("SAFE3", 12, 6.0, 2.0, "slow", 70),
-        ("EARLY1", 2, 2.5, 1.2, "fast", 40),
-        ("EARLY2", 1, 2.0, 1.0, "medium", 35),
-        ("WEAK", 1, 0.5, 0.2, "fast", 30),  # fails surprise/base gate
-    ]):
-        rows.append({
-            "date": pd.Timestamp("2025-01-01"),
-            "store_id": "S1",
-            "sku_id": sku,
-            "candidate": True,
-            "score_x": float(score),
-            "risk_x": float(score),
-            "zero_streak": streak,
-            "surprise": sur,
-            "base_rate": base,
-            "velocity_band": band,
-            "peer_ratio_7": 1.0,
-            "store_zero_share": 0.1,
-            "promo_days_in_streak": 1 if sku.startswith("EARLY") else 0,
-            "est_value_missed": 10.0,
-        })
+    for _i, (sku, streak, sur, base, band, score) in enumerate(
+        [
+            ("SAFE1", 10, 5.0, 2.0, "fast", 90),
+            ("SAFE2", 8, 4.0, 1.5, "medium", 80),
+            ("SAFE3", 12, 6.0, 2.0, "slow", 70),
+            ("EARLY1", 2, 2.5, 1.2, "fast", 40),
+            ("EARLY2", 1, 2.0, 1.0, "medium", 35),
+            ("WEAK", 1, 0.5, 0.2, "fast", 30),  # fails surprise/base gate
+        ]
+    ):
+        rows.append(
+            {
+                "date": pd.Timestamp("2025-01-01"),
+                "store_id": "S1",
+                "sku_id": sku,
+                "candidate": True,
+                "score_x": float(score),
+                "risk_x": float(score),
+                "zero_streak": streak,
+                "surprise": sur,
+                "base_rate": base,
+                "velocity_band": band,
+                "peer_ratio_7": 1.0,
+                "store_zero_share": 0.1,
+                "promo_days_in_streak": 1 if sku.startswith("EARLY") else 0,
+                "est_value_missed": 10.0,
+            }
+        )
     return pd.DataFrame(rows)
 
 

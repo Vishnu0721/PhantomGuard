@@ -6,12 +6,13 @@ Stores (CaseStore, AuditStore, …) still open SQLite paths today; this module
 provides backup/retention + a connection probe so multi-store concurrency work
 can land without rewriting every store at once.
 """
+
 from __future__ import annotations
 
 import shutil
 import sqlite3
 from contextlib import closing
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -61,7 +62,7 @@ def backup_sqlite(
     out_dir.mkdir(parents=True, exist_ok=True)
     if not src.exists():
         return {"ok": False, "error": f"missing {src}"}
-    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
     dest = out_dir / f"{src.stem}_{stamp}{src.suffix}"
     # Consistent snapshot via SQLite backup API when possible.
     try:
@@ -73,7 +74,7 @@ def backup_sqlite(
     pattern = f"{src.stem}_*{src.suffix}"
     existing = sorted(out_dir.glob(pattern), key=lambda p: p.stat().st_mtime, reverse=True)
     removed = 0
-    for old in existing[max(int(keep), 1):]:
+    for old in existing[max(int(keep), 1) :]:
         try:
             old.unlink()
             removed += 1
@@ -91,12 +92,9 @@ def retention_report(backup_dir: str | Path, *, max_age_days: int = 30) -> dict[
     d = Path(backup_dir)
     if not d.exists():
         return {"available": False, "n_files": 0}
-    cutoff = datetime.now(timezone.utc) - timedelta(days=int(max_age_days))
+    cutoff = datetime.now(UTC) - timedelta(days=int(max_age_days))
     files = list(d.glob("*.db")) + list(d.glob("*.sqlite"))
-    stale = [
-        str(p) for p in files
-        if datetime.fromtimestamp(p.stat().st_mtime, tz=timezone.utc) < cutoff
-    ]
+    stale = [str(p) for p in files if datetime.fromtimestamp(p.stat().st_mtime, tz=UTC) < cutoff]
     return {
         "available": True,
         "n_files": len(files),

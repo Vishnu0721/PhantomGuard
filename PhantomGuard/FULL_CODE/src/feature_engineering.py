@@ -1,5 +1,6 @@
 """Transparent anomaly features for every SKU-store-day. Uses sales, recorded stock, promotions,
 calendar and master data only; never labels."""
+
 from __future__ import annotations
 
 import numpy as np
@@ -15,19 +16,44 @@ log = get_logger()
 # supervised model can learn early/high-value phantoms without a hard listwise rewrite.
 # E1 (industry plan): past-only rolling sales / expected windows + peer_ratio_14.
 MODEL_FEATURES = [
-    "zero_streak", "log_surprise", "surprise", "expected_units_in_streak", "base_rate", "p_zero_today",
-    "on_hand", "days_of_cover", "stock_unchanged_days", "days_since_receipt", "promo_days_in_streak",
-    "holiday_in_streak", "peer_ratio_7", "store_zero_share", "trend_ratio", "receipt_before_streak",
-    "discount_pct", "dow", "velocity_code",
+    "zero_streak",
+    "log_surprise",
+    "surprise",
+    "expected_units_in_streak",
+    "base_rate",
+    "p_zero_today",
+    "on_hand",
+    "days_of_cover",
+    "stock_unchanged_days",
+    "days_since_receipt",
+    "promo_days_in_streak",
+    "holiday_in_streak",
+    "peer_ratio_7",
+    "store_zero_share",
+    "trend_ratio",
+    "receipt_before_streak",
+    "discount_pct",
+    "dow",
+    "velocity_code",
     # Phase 5 ranking features (injection labels unused here)
-    "anomaly_ratio", "promo_pressure", "missed_units_per_day",
+    "anomaly_ratio",
+    "promo_pressure",
+    "missed_units_per_day",
     # E1 rolling pack (exclude current day — no same-day leakage)
-    "sales_avg_7", "sales_avg_14", "sales_avg_28",
-    "sales_vs_exp_7", "sales_vs_exp_14", "sales_vs_exp_28",
+    "sales_avg_7",
+    "sales_avg_14",
+    "sales_avg_28",
+    "sales_vs_exp_7",
+    "sales_vs_exp_14",
+    "sales_vs_exp_28",
     "peer_ratio_14",
     # Phase-3 feature packs (shortlist-protection plan) — past-only
-    "inventory_vs_expected", "stock_move_7", "stock_persistence_ratio",
-    "same_dow_sales_avg", "demand_cv_28", "sales_decline_7_28",
+    "inventory_vs_expected",
+    "stock_move_7",
+    "stock_persistence_ratio",
+    "same_dow_sales_avg",
+    "demand_cv_28",
+    "sales_decline_7_28",
     "peer_selling_share",
 ]
 
@@ -94,8 +120,9 @@ def add_features(p: pd.DataFrame, cfg: dict) -> pd.DataFrame:
     on_hand = p["on_hand"].to_numpy(dtype=float)
     p["days_of_cover"] = np.clip(on_hand / np.maximum(base, 0.01), 0, 365)
     p["promo_days_in_streak"] = group_cumsum(zero & p["promo_flag"].to_numpy(), reset_ids)
-    p["holiday_in_streak"] = group_cumsum(zero & (p["holiday_flag"].to_numpy() | p["pre_holiday_flag"].to_numpy()),
-                                          reset_ids)
+    p["holiday_in_streak"] = group_cumsum(
+        zero & (p["holiday_flag"].to_numpy() | p["pre_holiday_flag"].to_numpy()), reset_ids
+    )
     rec = p["inferred_receipt"].fillna(0).to_numpy()
     # was there a recorded receipt within 7 days before the streak began? (possible receiving error)
     rec7 = rolling_sum((rec > 0).astype(float), starts, 7)
@@ -117,12 +144,10 @@ def add_features(p: pd.DataFrame, cfg: dict) -> pd.DataFrame:
     p["missed_units_per_day"] = np.clip(np.nan_to_num(missed_per), 0.0, 100.0)
 
     # --- Shortlist-protection plan: inventory / demand / peer packs (past-only) ---
-    feat_cfg = (cfg.get("features") or {})
+    feat_cfg = cfg.get("features") or {}
     # Inventory pack (their E2)
     with np.errstate(divide="ignore", invalid="ignore"):
-        p["inventory_vs_expected"] = np.clip(
-            on_hand / np.maximum(np.nan_to_num(expected), 0.05), 0, 365
-        )
+        p["inventory_vs_expected"] = np.clip(on_hand / np.maximum(np.nan_to_num(expected), 0.05), 0, 365)
     # Absolute stock change over past 7 days (exclude today): |on_hand_t-1 - on_hand_t-7|
     oh = on_hand.astype(float)
     oh_lag1 = np.roll(oh, 1)
@@ -133,9 +158,7 @@ def add_features(p: pd.DataFrame, cfg: dict) -> pd.DataFrame:
     oh_lag7 = np.where(sid == np.roll(sid, 7), oh_lag7, np.nan)
     p["stock_move_7"] = np.abs(oh_lag1 - oh_lag7)
     unchanged = pd.to_numeric(p.get("stock_unchanged_days", 0), errors="coerce").to_numpy(dtype=float)
-    p["stock_persistence_ratio"] = np.clip(
-        np.nan_to_num(unchanged) / np.maximum(streak, 1.0), 0, 30
-    )
+    p["stock_persistence_ratio"] = np.clip(np.nan_to_num(unchanged) / np.maximum(streak, 1.0), 0, 30)
 
     # Demand pack (their E3): same-weekday baseline, volatility, decline
     # Same DOW: mean of prior same-dow observed sales within series (expanding, exclude current)
@@ -148,11 +171,11 @@ def add_features(p: pd.DataFrame, cfg: dict) -> pd.DataFrame:
     p["same_dow_sales_avg"] = same_dow_avg
     # Coefficient of variation of sales over past 28 (exclude current)
     # approx: std via E[x^2] - E[x]^2
-    obs2 = obs ** 2
+    obs2 = obs**2
     m1 = rolling_mean(obs, starts, 28, min_periods=7, exclude_current=True)
     m2 = rolling_mean(obs2, starts, 28, min_periods=7, exclude_current=True)
     with np.errstate(invalid="ignore", divide="ignore"):
-        var = np.maximum(m2 - m1 ** 2, 0.0)
+        var = np.maximum(m2 - m1**2, 0.0)
         cv = np.sqrt(var) / np.maximum(m1, 0.05)
     p["demand_cv_28"] = np.clip(cv, 0, 20)
     s7 = p["sales_avg_7"].to_numpy(dtype=float)
@@ -162,19 +185,19 @@ def add_features(p: pd.DataFrame, cfg: dict) -> pd.DataFrame:
 
     # Peer pack (their E4): fraction of other stores selling this SKU today (leave-one-out)
     sold_flag = (np.nan_to_num(units) > 0).astype(float)
-    tmp_s = pd.DataFrame({
-        "sku_id": p["sku_id"].to_numpy(),
-        "date": p["date"].to_numpy(),
-        "sold": sold_flag,
-    })
+    tmp_s = pd.DataFrame(
+        {
+            "sku_id": p["sku_id"].to_numpy(),
+            "date": p["date"].to_numpy(),
+            "sold": sold_flag,
+        }
+    )
     tot_s = tmp_s.groupby(["sku_id", "date"], observed=True)["sold"].transform("sum")
     cnt_s = tmp_s.groupby(["sku_id", "date"], observed=True)["sold"].transform("size")
     peer_sold = tot_s.to_numpy() - sold_flag
     peer_n = cnt_s.to_numpy() - 1
     with np.errstate(invalid="ignore", divide="ignore"):
-        p["peer_selling_share"] = np.clip(
-            np.where(peer_n > 0, peer_sold / peer_n, np.nan), 0, 1
-        )
+        p["peer_selling_share"] = np.clip(np.where(peer_n > 0, peer_sold / peer_n, np.nan), 0, 1)
 
     # Optional disable packs via config (default: all on for next retrain)
     if feat_cfg.get("inventory_pack") is False:
@@ -191,7 +214,9 @@ def add_features(p: pd.DataFrame, cfg: dict) -> pd.DataFrame:
     eligible = p["inventory_valid"].to_numpy() & (np.nan_to_num(on_hand) >= float(el["min_on_hand"]))
     if el.get("require_sales_observed", True):
         eligible &= p["sales_observed"].to_numpy()
-    eligible &= ~p["closure_flag"].to_numpy() & (p["date"].to_numpy() >= np.datetime64(warm)) & ~p["low_history"].to_numpy()
+    eligible &= (
+        ~p["closure_flag"].to_numpy() & (p["date"].to_numpy() >= np.datetime64(warm)) & ~p["low_history"].to_numpy()
+    )
     p["eligible"] = eligible
     p["candidate"] = eligible & (p["zero_streak"].to_numpy() >= int(el["candidate_min_zero_streak"]))
     p["split"] = split_of(p["date"], cfg)
@@ -201,6 +226,7 @@ def add_features(p: pd.DataFrame, cfg: dict) -> pd.DataFrame:
 def build_features(panel: pd.DataFrame, cfg: dict, demand_state: dict | None = None):
     """Return (feature panel, demand_state). Fits demand models when demand_state is None."""
     from .demand_forecasting import fit_demand
+
     p = add_history(panel.copy(), cfg)
     if demand_state is None:
         demand_state = fit_demand(p, cfg)

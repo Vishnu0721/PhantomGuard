@@ -1,4 +1,5 @@
 """P0/P1/E1 — shortlist precision helper + E1 rolling feature columns."""
+
 from __future__ import annotations
 
 import numpy as np
@@ -9,17 +10,21 @@ from src.feature_engineering import MODEL_FEATURES, add_features
 
 
 def test_precision_at_rank_cutoffs_basic():
-    truth = pd.DataFrame({
-        "date": pd.to_datetime(["2026-01-01", "2026-01-01"]),
-        "store_id": ["S1", "S1"],
-        "sku_id": ["A", "B"],
-    })
-    alerts = pd.DataFrame({
-        "date": pd.to_datetime(["2026-01-01"] * 5),
-        "store_id": ["S1"] * 5,
-        "sku_id": ["A", "X", "B", "Y", "Z"],
-        "rank": [1, 2, 3, 4, 5],
-    })
+    truth = pd.DataFrame(
+        {
+            "date": pd.to_datetime(["2026-01-01", "2026-01-01"]),
+            "store_id": ["S1", "S1"],
+            "sku_id": ["A", "B"],
+        }
+    )
+    alerts = pd.DataFrame(
+        {
+            "date": pd.to_datetime(["2026-01-01"] * 5),
+            "store_id": ["S1"] * 5,
+            "sku_id": ["A", "X", "B", "Y", "Z"],
+            "rank": [1, 2, 3, 4, 5],
+        }
+    )
     out = precision_at_rank_cutoffs(alerts, truth, cutoffs=(5,))
     # hits A,B in top5 → 2/5 = 0.4
     assert out["precision_at_5"] == 0.4

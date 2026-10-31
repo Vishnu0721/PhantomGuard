@@ -8,6 +8,7 @@ Examples:
   py -3.11 scripts/setup_official_data.py --src "C:\\Users\\...\\R1_Phantom_StockOut_Detector"
   py -3.11 scripts/setup_official_data.py --src "D:\\packs\\R1_Phantom_StockOut_Detector\\data"
 """
+
 from __future__ import annotations
 
 import argparse
@@ -30,7 +31,9 @@ REQUIRED = [
 
 CANDIDATE_SRC = [
     Path(r"C:\Users\bv793\Downloads\R1-dataset\R1_Phantom_StockOut_Detector"),
-    Path(r"C:\Users\bv793\Downloads\phase-20261024124345-R1_Phantom_StockOut_Detector_v1_0\R1_Phantom_StockOut_Detector"),
+    Path(
+        r"C:\Users\bv793\Downloads\phase-20261024124345-R1_Phantom_StockOut_Detector_v1_0\R1_Phantom_StockOut_Detector"
+    ),
 ]
 
 

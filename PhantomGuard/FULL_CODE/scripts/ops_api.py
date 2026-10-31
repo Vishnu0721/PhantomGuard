@@ -10,6 +10,7 @@ Endpoints:
   GET  /v1/cases?day=YYYY-MM-DD&store_id=S1
   POST /v1/counts   JSON body: alert_date, store_id, sku_id, outcome, units_found?, ...
 """
+
 from __future__ import annotations
 
 import argparse
@@ -47,7 +48,7 @@ def make_handler(cfg: dict, token: str):
         server_version = "PhantomGuardOpsAPI/0.1"
 
         def log_message(self, fmt: str, *args) -> None:  # quieter default
-            sys.stderr.write("%s - %s\n" % (self.address_string(), fmt % args))
+            sys.stderr.write(f"{self.address_string()} - {fmt % args}\n")
 
         def _unauthorized(self) -> bool:
             auth = self.headers.get("Authorization", "")

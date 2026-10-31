@@ -1,4 +1,5 @@
 """Phase A — close-the-loop helpers (no Streamlit / no panel I/O)."""
+
 from __future__ import annotations
 
 from datetime import datetime
@@ -21,11 +22,13 @@ def test_alert_key_stable_format():
 
 
 def test_alert_keys_frame():
-    df = pd.DataFrame({
-        "date": ["2026-09-01", "2026-09-02"],
-        "store_id": ["S1", "S2"],
-        "sku_id": ["K1", "K2"],
-    })
+    df = pd.DataFrame(
+        {
+            "date": ["2026-09-01", "2026-09-02"],
+            "store_id": ["S1", "S2"],
+            "sku_id": ["K1", "K2"],
+        }
+    )
     keys = alert_keys_frame(df)
     assert list(keys) == ["2026-09-01|S1|K1", "2026-09-02|S2|K2"]
     assert alert_keys_frame(pd.DataFrame()).empty

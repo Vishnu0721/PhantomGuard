@@ -1,9 +1,10 @@
 """Generate the SYNTHETIC development dataset.
 
-    python scripts/generate_synthetic.py            # small: 100 SKUs x 5 stores
-    python scripts/generate_synthetic.py --full     # brief scale: 800 SKUs x 25 stores
-                                                    # (written to data/synthetic_full via configs/synthetic_full.yaml)
+python scripts/generate_synthetic.py            # small: 100 SKUs x 5 stores
+python scripts/generate_synthetic.py --full     # brief scale: 800 SKUs x 25 stores
+                                                # (written to data/synthetic_full via configs/synthetic_full.yaml)
 """
+
 from __future__ import annotations
 
 import argparse
@@ -25,7 +26,7 @@ def main() -> None:
     ap.add_argument("--seed", type=int, default=7)
     args = ap.parse_args()
     if args.full and args.config == ap.get_default("config"):
-        args.config = "configs/synthetic_full.yaml"     # never overwrite the small default dataset
+        args.config = "configs/synthetic_full.yaml"  # never overwrite the small default dataset
 
     cfg = load_config(args.config)
     if not cfg["dataset"].get("is_synthetic"):

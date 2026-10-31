@@ -1,4 +1,5 @@
 """Phase-1 alert clarity helpers — derived only from existing alert fields."""
+
 from __future__ import annotations
 
 import pandas as pd
@@ -16,7 +17,7 @@ from src.alert_clarity import (
 def _row(**kw):
     base = {
         "reasons": "ZERO_STREAK: no sales for 12 days while the system shows 5 units in stock | "
-                   "PEERS_SELLING: the same SKU sold at 90% of its expected rate in other stores this week",
+        "PEERS_SELLING: the same SKU sold at 90% of its expected rate in other stores this week",
         "caveats": "",
         "possible_cause_code": "theft_or_damage",
         "possible_cause_label": "Theft or damage",
@@ -35,8 +36,13 @@ def test_short_reason_uses_first_signal_not_full_blob():
     assert "PEERS_SELLING" not in s
     assert len(s) < 100
     # Different numbers → different why (avoids identical table rows).
-    s2 = short_reason(_row(zero_streak=3, on_hand=26,
-                            reasons="ZERO_STREAK: no sales for 3 days while the system shows 26 units in stock"))
+    s2 = short_reason(
+        _row(
+            zero_streak=3,
+            on_hand=26,
+            reasons="ZERO_STREAK: no sales for 3 days while the system shows 26 units in stock",
+        )
+    )
     assert s2 != s
 
 
@@ -61,11 +67,13 @@ def test_manager_brief_has_three_parts():
 
 
 def test_today_action_uses_real_counts():
-    today = pd.DataFrame([
-        {"store_id": "S1", "risk_score": 80, "possible_cause_label": "Theft or damage"},
-        {"store_id": "S1", "risk_score": 50, "possible_cause_label": "Theft or damage"},
-        {"store_id": "S2", "risk_score": 90, "possible_cause_label": "Unclear - full check"},
-    ])
+    today = pd.DataFrame(
+        [
+            {"store_id": "S1", "risk_score": 80, "possible_cause_label": "Theft or damage"},
+            {"store_id": "S1", "risk_score": 50, "possible_cause_label": "Theft or damage"},
+            {"store_id": "S2", "risk_score": 90, "possible_cause_label": "Unclear - full check"},
+        ]
+    )
     msg = today_management_action(today, {"S1": "Alpha Store", "S2": "Beta"})
     assert "3 items" in msg
     assert "Alpha" in msg

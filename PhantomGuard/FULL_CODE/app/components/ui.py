@@ -3,6 +3,7 @@
 Default look matches the PhantomGuard mockup: deep-navy sidebar, soft-grey canvas,
 white cards, brand blue accents. Content still follows Streamlit light/dark settings.
 """
+
 from __future__ import annotations
 
 import base64
@@ -16,10 +17,24 @@ import plotly.io as pio
 import streamlit as st
 
 # Mockup palette — navy rail + brand blue; detector bars match Model Evaluation mock.
-COLORS = {"blue": "#2563EB", "sky": "#93C5FD", "teal": "#0EA5E9", "amber": "#CA8A04", "red": "#B91C1C",
-          "green": "#10B981", "slate": "#94A3B8", "violet": "#7C3AED", "navy": "#0B1B33"}
-DETECTOR_COLORS = {"rule": "#94A3B8", "statistical": "#38BDF8", "supervised": "#22C55E",
-                   "hybrid": "#7C3AED", "random": "#CBD5E1"}
+COLORS = {
+    "blue": "#2563EB",
+    "sky": "#93C5FD",
+    "teal": "#0EA5E9",
+    "amber": "#CA8A04",
+    "red": "#B91C1C",
+    "green": "#10B981",
+    "slate": "#94A3B8",
+    "violet": "#7C3AED",
+    "navy": "#0B1B33",
+}
+DETECTOR_COLORS = {
+    "rule": "#94A3B8",
+    "statistical": "#38BDF8",
+    "supervised": "#22C55E",
+    "hybrid": "#7C3AED",
+    "random": "#CBD5E1",
+}
 ASSETS = Path(__file__).resolve().parent.parent / "assets"
 LOGO_PNG = ASSETS / "logo.png"
 LOGO_SVG = " ".join((ASSETS / "logo.svg").read_text(encoding="utf-8").split()) if (ASSETS / "logo.svg").exists() else ""
@@ -38,28 +53,63 @@ def logo_mark_html() -> str:
     mtime = LOGO_PNG.stat().st_mtime if LOGO_PNG.exists() else 0.0
     return _logo_mark_html_cached(mtime)
 
+
 SEQ_BLUE = ["#EFF6FF", "#93C5FD", "#2563EB"]
 SEQ_RISK = ["#DBEAFE", "#F59E0B", "#B91C1C"]
 
 # Sidebar is always navy (mockup), even when the main canvas is light.
 SIDEBAR = {
-    "side_bg": "#0B1B33", "side_muted_bg": "#132844", "side_border": "#1E3A5F",
-    "side_text": "#E8EEF7", "side_muted": "#94A3B8", "side_active": "#2563EB",
+    "side_bg": "#0B1B33",
+    "side_muted_bg": "#132844",
+    "side_border": "#1E3A5F",
+    "side_text": "#E8EEF7",
+    "side_muted": "#94A3B8",
+    "side_active": "#2563EB",
     "side_hover": "#132844",
 }
 
 PALETTES = {
     # Soft pale-blue canvas + white cards (Model Evaluation reference look).
-    "light": {"surface": "#FFFFFF", "muted": "#F1F5F9", "border": "#E2E8F0", "text": "#0F172A",
-              "text_muted": "#334155", "subtle": "#64748B", "brand": "#2563EB", "brand_soft": "#EFF6FF",
-              "brand_soft_strong": "#BFDBFE", "warn_soft": "#FEF9C3", "warn": "#A16207",
-              "danger_soft": "#FEE2E2", "danger": "#B91C1C", "ok_soft": "#D1FAE5", "ok": "#047857",
-              "canvas": "#F0F5FA", "shadow": "0 1px 2px #0b183012, 0 4px 12px #0b18300a", **SIDEBAR},
-    "dark": {"surface": "#111827", "muted": "#1F2937", "border": "#273244", "text": "#E5E7EB",
-             "text_muted": "#9CA3AF", "subtle": "#6B7280", "brand": "#60A5FA", "brand_soft": "#172554",
-             "brand_soft_strong": "#1E3A8A", "warn_soft": "#422006", "warn": "#FACC15",
-             "danger_soft": "#450A0A", "danger": "#F87171", "ok_soft": "#064E3B", "ok": "#34D399",
-             "canvas": "#0B1220", "shadow": "none", **SIDEBAR},
+    "light": {
+        "surface": "#FFFFFF",
+        "muted": "#F1F5F9",
+        "border": "#E2E8F0",
+        "text": "#0F172A",
+        "text_muted": "#334155",
+        "subtle": "#64748B",
+        "brand": "#2563EB",
+        "brand_soft": "#EFF6FF",
+        "brand_soft_strong": "#BFDBFE",
+        "warn_soft": "#FEF9C3",
+        "warn": "#A16207",
+        "danger_soft": "#FEE2E2",
+        "danger": "#B91C1C",
+        "ok_soft": "#D1FAE5",
+        "ok": "#047857",
+        "canvas": "#F0F5FA",
+        "shadow": "0 1px 2px #0b183012, 0 4px 12px #0b18300a",
+        **SIDEBAR,
+    },
+    "dark": {
+        "surface": "#111827",
+        "muted": "#1F2937",
+        "border": "#273244",
+        "text": "#E5E7EB",
+        "text_muted": "#9CA3AF",
+        "subtle": "#6B7280",
+        "brand": "#60A5FA",
+        "brand_soft": "#172554",
+        "brand_soft_strong": "#1E3A8A",
+        "warn_soft": "#422006",
+        "warn": "#FACC15",
+        "danger_soft": "#450A0A",
+        "danger": "#F87171",
+        "ok_soft": "#064E3B",
+        "ok": "#34D399",
+        "canvas": "#0B1220",
+        "shadow": "none",
+        **SIDEBAR,
+    },
 }
 
 CSS = """
@@ -239,6 +289,19 @@ div[data-testid="stTabs"] {margin-top:2px;}
                padding:10px 14px 6px; margin:0 0 14px 0; width:100%; box-sizing:border-box;}
 .pg-checklist .lab {color:{brand}; font-size:.68rem; font-weight:700; letter-spacing:.1em;
                     text-transform:uppercase; margin:0 0 4px 0;}
+/* Detail workspace — mockup-style composition (Priority Queue / Sales Opportunities) */
+.pg-why-card {background:{surface}; border:1px solid {border}; border-radius:14px; box-shadow:{shadow};
+              padding:14px 16px; margin:0; width:100%; box-sizing:border-box;}
+.pg-why-card .lab {color:{subtle}; font-size:.68rem; font-weight:700; letter-spacing:.1em;
+                   text-transform:uppercase; margin:0 0 10px 0;}
+.pg-why-card .pg-why {margin:0 0 8px 0;}
+.pg-next-card {background:{brand_soft}; border:1px solid {brand_soft_strong}; border-radius:14px;
+               padding:14px 16px; margin:0 0 12px 0; width:100%; box-sizing:border-box;}
+.pg-next-card .lab {color:{brand}; font-size:.68rem; font-weight:700; letter-spacing:.1em;
+                    text-transform:uppercase; margin:0 0 6px 0;}
+.pg-next-card .title {color:{text}; font-size:1.02rem; font-weight:700; line-height:1.35; margin:0 0 6px 0;}
+.pg-next-card .meta {color:{text_muted}; font-size:.84rem; line-height:1.45; margin:0;}
+.pg-toolbar-bar {display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:0 0 12px 0;}
 
 .pg-key {font-family:ui-monospace,"Cascadia Mono",Consolas,monospace; font-size:.78rem; color:{text_muted};
          background:{muted}; border:1px solid {border}; border-radius:8px; padding:4px 8px; display:inline-block;
@@ -437,16 +500,26 @@ div[class*="st-key-card"]:hover, .pg-card:hover {border-color:{brand_soft_strong
 """
 
 REASON_TITLES = {
-    "ZERO_STREAK": "No sales", "UNUSUAL_SILENCE": "Unusual silence", "PEERS_SELLING": "Selling elsewhere",
-    "STOCK_FROZEN": "Stock not moving", "DELIVERY_THEN_SILENCE": "Stopped after delivery",
-    "PROMO_NO_SALES": "Promo, no sales", "HOLIDAY_NO_SALES": "Holiday, no sales", "SLOW_MOVER": "Slow seller",
-    "PEERS_ALSO_LOW": "Weak at all stores", "DECLINING_DEMAND": "Demand declining",
-    "STORE_WIDE_ZEROS": "Store-wide zeros", "STORE_CLOSED_PAD": "Store quiet (pad)",
+    "ZERO_STREAK": "No sales",
+    "UNUSUAL_SILENCE": "Unusual silence",
+    "PEERS_SELLING": "Selling elsewhere",
+    "STOCK_FROZEN": "Stock not moving",
+    "DELIVERY_THEN_SILENCE": "Stopped after delivery",
+    "PROMO_NO_SALES": "Promo, no sales",
+    "HOLIDAY_NO_SALES": "Holiday, no sales",
+    "SLOW_MOVER": "Slow seller",
+    "PEERS_ALSO_LOW": "Weak at all stores",
+    "DECLINING_DEMAND": "Demand declining",
+    "STORE_WIDE_ZEROS": "Store-wide zeros",
+    "STORE_CLOSED_PAD": "Store quiet (pad)",
 }
 CAUSE_LABELS = {
-    "receiving_error": "Delivery / receiving error", "theft_or_damage": "Theft or damage",
-    "chain_wide": "Chain-wide supply issue", "slow_mover_noise": "Slow seller - verify",
-    "store_disruption": "Store-wide disruption", "unclear": "Unclear - full check",
+    "receiving_error": "Delivery / receiving error",
+    "theft_or_damage": "Theft or damage",
+    "chain_wide": "Chain-wide supply issue",
+    "slow_mover_noise": "Slow seller - verify",
+    "store_disruption": "Store-wide disruption",
+    "unclear": "Unclear - full check",
 }
 
 
@@ -466,15 +539,21 @@ def inject_css() -> None:
 
 def setup_page(title: str, subtitle: str = "", meta: dict | None = None, day=None) -> None:
     inject_css()
-    st.markdown(f'<div class="pg-head"><div><div class="pg-eyebrow">PhantomGuard</div>'
-                f'<div class="pg-title">{html.escape(title)}</div>'
-                f'<div class="pg-sub">{html.escape(subtitle)}</div></div></div>', unsafe_allow_html=True)
+    st.markdown(
+        f'<div class="pg-head"><div><div class="pg-eyebrow">PhantomGuard</div>'
+        f'<div class="pg-title">{html.escape(title)}</div>'
+        f'<div class="pg-sub">{html.escape(subtitle)}</div></div></div>',
+        unsafe_allow_html=True,
+    )
     _plotly_theme()
 
 
 def section(title: str, caption: str = "") -> None:
-    st.markdown(f'<div class="pg-sec"><span class="t">{html.escape(title)}</span>'
-                f'<span class="c">{html.escape(caption)}</span></div>', unsafe_allow_html=True)
+    st.markdown(
+        f'<div class="pg-sec"><span class="t">{html.escape(title)}</span>'
+        f'<span class="c">{html.escape(caption)}</span></div>',
+        unsafe_allow_html=True,
+    )
 
 
 def freshness_chips(info: dict) -> None:
@@ -514,7 +593,8 @@ def close_the_loop(
             klass += " upcoming"
         cells.append(
             f'<div class="{klass}"><span class="n">{html.escape(str(s["title"]))}</span>'
-            f'<span class="b">{html.escape(str(s["blurb"]))}</span></div>')
+            f'<span class="b">{html.escape(str(s["blurb"]))}</span></div>'
+        )
     hint = note.strip()
     wrap = "pg-loop compact" if compact else "pg-loop"
     body = (
@@ -533,15 +613,17 @@ def close_the_loop(
 
 
 def alert_key_html(key: str, *, label: str = "Alert key") -> str:
-    return (f'<div class="pg-item-meta" style="margin-top:8px">{html.escape(label)}: '
-            f'<span class="pg-key">{html.escape(key)}</span></div>')
+    return (
+        f'<div class="pg-item-meta" style="margin-top:8px">{html.escape(label)}: '
+        f'<span class="pg-key">{html.escape(key)}</span></div>'
+    )
 
 
 def recent_check_chip_html(label: str) -> str:
     """Soft duplicate note — does not remove the alert from the list."""
     if not label:
         return ""
-    return (f'<div style="margin-top:8px"><span class="pg-chip warn">{html.escape(label)}</span></div>')
+    return f'<div style="margin-top:8px"><span class="pg-chip warn">{html.escape(label)}</span></div>'
 
 
 def status_chip_html(status: str) -> str:
@@ -572,8 +654,11 @@ def verify_label_chip_html(label: str) -> str:
 def footnote(meta: dict | None, *notes: str) -> None:
     parts = list(notes)
     if meta and meta.get("synthetic"):
-        parts.insert(0, "Synthetic development data: all figures are synthetic benchmarks, not real-world or "
-                        "official challenge results.")
+        parts.insert(
+            0,
+            "Synthetic development data: all figures are synthetic benchmarks, not real-world or "
+            "official challenge results.",
+        )
     if parts:
         st.markdown(f'<div class="pg-foot">{" ".join(html.escape(p) for p in parts)}</div>', unsafe_allow_html=True)
 
@@ -586,8 +671,15 @@ def _plotly_theme() -> None:
     tpl.layout.font = dict(family="Inter, Segoe UI, sans-serif", size=12, color="#475569")
     tpl.layout.margin = dict(l=8, r=12, t=8, b=4)
     tpl.layout.legend = dict(orientation="h", y=1.08, x=0, title_text="")
-    tpl.layout.colorway = [COLORS["blue"], COLORS["sky"], COLORS["amber"], COLORS["violet"], COLORS["red"],
-                           COLORS["green"], COLORS["slate"]]
+    tpl.layout.colorway = [
+        COLORS["blue"],
+        COLORS["sky"],
+        COLORS["amber"],
+        COLORS["violet"],
+        COLORS["red"],
+        COLORS["green"],
+        COLORS["slate"],
+    ]
     pio.templates["phantomguard"] = tpl
     pio.templates.default = "plotly+phantomguard"
 
@@ -598,15 +690,19 @@ def kpi_strip(items: list[tuple[str, str, str]]) -> None:
     for i, (label, value, sub) in enumerate(items):
         cells.append(
             f'<div class="pg-kpi{" accent" if i == 0 else ""}"><div class="label">{html.escape(label)}</div>'
-            f'<div class="value">{html.escape(value)}</div><div class="sub">{html.escape(sub)}</div></div>')
+            f'<div class="value">{html.escape(value)}</div><div class="sub">{html.escape(sub)}</div></div>'
+        )
     st.markdown(f'<div class="pg-kpis">{"".join(cells)}</div>', unsafe_allow_html=True)
 
 
 def kpi(col, label: str, value: str, sub: str = "", accent: bool = False, accent_ok: bool = False) -> None:
     klass = " accent-ok" if accent_ok else (" accent" if accent else "")
-    col.markdown(f'<div class="pg-card{klass}"><div class="label">{html.escape(label)}</div>'
-                 f'<div class="value">{html.escape(value)}</div>'
-                 f'<div class="sub">{html.escape(sub)}</div></div>', unsafe_allow_html=True)
+    col.markdown(
+        f'<div class="pg-card{klass}"><div class="label">{html.escape(label)}</div>'
+        f'<div class="value">{html.escape(value)}</div>'
+        f'<div class="sub">{html.escape(sub)}</div></div>',
+        unsafe_allow_html=True,
+    )
 
 
 def overview_header(*, title: str, chips_html: str = "", meta_html: str = "", right_html: str = "") -> None:
@@ -615,11 +711,11 @@ def overview_header(*, title: str, chips_html: str = "", meta_html: str = "", ri
         f'<div class="pg-ov-head">'
         f'<div class="left">'
         f'<div class="pg-item-title">{html.escape(title)}</div>'
-        f'{chips_html}'
-        f'{meta_html}'
-        f'</div>'
+        f"{chips_html}"
+        f"{meta_html}"
+        f"</div>"
         f'<div class="right">{right_html}</div>'
-        f'</div>',
+        f"</div>",
         unsafe_allow_html=True,
     )
 
@@ -675,9 +771,9 @@ def compare_meter(
     st.markdown(
         f'<div class="pg-meter"><div class="lab">{html.escape(title)}</div>'
         f'<div class="row"><span>{html.escape(left_label)} <b>{lv:.0f}</b></span>'
-        f'<span>{html.escape(right_label)} <b>{rv:.0f}</b></span></div>'
+        f"<span>{html.escape(right_label)} <b>{rv:.0f}</b></span></div>"
         f'<div class="track"><div class="{fill_cls}" style="width:{pct:.1f}%"></div></div>'
-        f'{cap_html}</div>',
+        f"{cap_html}</div>",
         unsafe_allow_html=True,
     )
 
@@ -693,7 +789,28 @@ def checklist_box(title: str, items: list[tuple[str, str]], *, key_prefix: str) 
         k = f"{key_prefix}_{i}"
         if st.checkbox(label, key=k, help=help_txt or None):
             done += 1
-    st.caption(f"{done}/{len(items)} steps marked on this device — not saved to the audit store.")
+    st.caption(f"{done} of {len(items)} marked · saved on this device only")
+
+
+def why_card(title: str, rows_html: str) -> None:
+    """Left-column 'Why flagged' card used by detail Overview layouts."""
+    if not rows_html:
+        return
+    st.markdown(
+        f'<div class="pg-why-card"><div class="lab">{html.escape(title)}</div>{rows_html}</div>',
+        unsafe_allow_html=True,
+    )
+
+
+def next_step_card(*, title: str, meta: str = "", risk_line: str = "") -> None:
+    """Right-column recommended next step (advisory)."""
+    meta_html = f'<p class="meta">{html.escape(meta)}</p>' if meta else ""
+    risk_html = f'<p class="meta" style="margin-top:8px">{html.escape(risk_line)}</p>' if risk_line else ""
+    st.markdown(
+        f'<div class="pg-next-card"><div class="lab">Recommended next step</div>'
+        f'<p class="title">{html.escape(title)}</p>{meta_html}{risk_html}</div>',
+        unsafe_allow_html=True,
+    )
 
 
 def store_labels(df: pd.DataFrame) -> dict[str, str]:
@@ -704,11 +821,14 @@ def store_labels(df: pd.DataFrame) -> dict[str, str]:
     if "state" not in u.columns:
         try:
             from components.data import load_store_master
+
             master = load_store_master()
             if len(master) and "state" in master.columns:
                 u = u.merge(master[["store_id", "state"]], on="store_id", how="left")
-        except Exception:
-            pass
+        except Exception as exc:
+            import logging
+
+            logging.getLogger(__name__).debug("store master state join skipped: %s", exc)
     out = {}
     for r in u.itertuples(index=False):
         d = r._asdict()
@@ -745,19 +865,19 @@ def _clip_reason_body(body: str, limit: int = 96) -> str:
 
 def reasons_html(reasons, caveats="", *, clip: int | None = 96) -> str:
     """Tag + short body. Default clips long text; pass clip=None for full evidence on Overview."""
+
     def _body(b: str) -> str:
         if clip is None:
             return (b or "").strip()
         return _clip_reason_body(b, clip)
 
     rows = [
-        f'<div class="pg-why"><span class="pg-tag">{html.escape(t)}</span>'
-        f'<span>{html.escape(_body(b))}</span></div>'
+        f'<div class="pg-why"><span class="pg-tag">{html.escape(t)}</span><span>{html.escape(_body(b))}</span></div>'
         for t, b in split_reasons(reasons)
     ]
     rows += [
         f'<div class="pg-why"><span class="pg-tag warn">{html.escape(t)}</span>'
-        f'<span>{html.escape(_body(b))}</span></div>'
+        f"<span>{html.escape(_body(b))}</span></div>"
         for t, b in split_reasons(caveats)
     ]
     return "".join(rows)
@@ -792,8 +912,7 @@ def risk_color(r: float) -> str:
 
 def risk_badge(r: float) -> str:
     c = risk_color(r)
-    return (f'<span class="pg-badge" style="background:{c}1f;color:{c};border:1px solid {c}55">'
-            f'Rank score {r:.0f}</span>')
+    return f'<span class="pg-badge" style="background:{c}1f;color:{c};border:1px solid {c}55">Rank score {r:.0f}</span>'
 
 
 def pct(x, nd: int = 1) -> str:
@@ -803,5 +922,7 @@ def pct(x, nd: int = 1) -> str:
 
 
 def no_data_message() -> None:
-    st.warning("No pipeline outputs found. Run:\n\n"
-               "```\npython scripts/generate_synthetic.py\npython scripts/run_pipeline.py\n```")
+    st.warning(
+        "No pipeline outputs found. Run:\n\n"
+        "```\npython scripts/generate_synthetic.py\npython scripts/run_pipeline.py\n```"
+    )

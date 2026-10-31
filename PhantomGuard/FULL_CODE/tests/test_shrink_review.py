@@ -1,4 +1,5 @@
 """Plan 1 S1 — shrink review from audits only (no fabricated physical series)."""
+
 from __future__ import annotations
 
 import pandas as pd
@@ -33,34 +34,75 @@ def test_variance_positive_means_system_higher():
 
 def test_shrink_status_rules():
     assert shrink_status(outcome="Confirmed phantom - shelf empty", variance=6) == STATUS_INVESTIGATE
-    assert shrink_status(
-        outcome="Confirmed phantom - shelf empty", follow_up_needed=True, variance=6,
-    ) == STATUS_UNDER_REVIEW
-    assert shrink_status(
-        outcome="Confirmed phantom - shelf empty",
-        follow_up_needed=False,
-        action_taken="Corrected system stock",
-        variance=6,
-    ) == STATUS_RESOLVED
+    assert (
+        shrink_status(
+            outcome="Confirmed phantom - shelf empty",
+            follow_up_needed=True,
+            variance=6,
+        )
+        == STATUS_UNDER_REVIEW
+    )
+    assert (
+        shrink_status(
+            outcome="Confirmed phantom - shelf empty",
+            follow_up_needed=False,
+            action_taken="Corrected system stock",
+            variance=6,
+        )
+        == STATUS_RESOLVED
+    )
     assert shrink_status(outcome="Item found on shelf (false alert)", variance=0) == STATUS_OK
     assert shrink_status(outcome="Confirmed phantom - shelf empty", variance=None) is None
 
 
 def test_build_omits_rows_without_count():
-    audits = pd.DataFrame([
-        {"id": 1, "alert_date": "2026-09-01", "store_id": "S1", "sku_id": "A",
-         "outcome": "Confirmed phantom - shelf empty", "units_found": None,
-         "corrected_on_hand": None, "follow_up_needed": 0, "action_taken": None},
-        {"id": 2, "alert_date": "2026-09-01", "store_id": "S1", "sku_id": "B",
-         "outcome": "Confirmed phantom - shelf empty", "units_found": 0,
-         "corrected_on_hand": None, "follow_up_needed": 0, "action_taken": None},
-    ])
-    alerts = pd.DataFrame([
-        {"date": "2026-09-01", "store_id": "S1", "sku_id": "A", "on_hand": 10,
-         "product_name": "A", "unit_price": 50},
-        {"date": "2026-09-01", "store_id": "S1", "sku_id": "B", "on_hand": 10,
-         "product_name": "B", "unit_price": 50, "possible_cause_label": "Theft or damage"},
-    ])
+    audits = pd.DataFrame(
+        [
+            {
+                "id": 1,
+                "alert_date": "2026-09-01",
+                "store_id": "S1",
+                "sku_id": "A",
+                "outcome": "Confirmed phantom - shelf empty",
+                "units_found": None,
+                "corrected_on_hand": None,
+                "follow_up_needed": 0,
+                "action_taken": None,
+            },
+            {
+                "id": 2,
+                "alert_date": "2026-09-01",
+                "store_id": "S1",
+                "sku_id": "B",
+                "outcome": "Confirmed phantom - shelf empty",
+                "units_found": 0,
+                "corrected_on_hand": None,
+                "follow_up_needed": 0,
+                "action_taken": None,
+            },
+        ]
+    )
+    alerts = pd.DataFrame(
+        [
+            {
+                "date": "2026-09-01",
+                "store_id": "S1",
+                "sku_id": "A",
+                "on_hand": 10,
+                "product_name": "A",
+                "unit_price": 50,
+            },
+            {
+                "date": "2026-09-01",
+                "store_id": "S1",
+                "sku_id": "B",
+                "on_hand": 10,
+                "product_name": "B",
+                "unit_price": 50,
+                "possible_cause_label": "Theft or damage",
+            },
+        ]
+    )
     rev = build_shrink_review(audits, alerts)
     assert len(rev) == 1
     assert rev.iloc[0]["sku_id"] == "B"

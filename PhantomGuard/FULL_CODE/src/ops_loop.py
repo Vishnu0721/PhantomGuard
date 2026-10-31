@@ -3,11 +3,12 @@
 No ranking, training, or submission side effects. Alert keys are stable strings for
 operators; they are not a ticketing system.
 """
+
 from __future__ import annotations
 
+from collections.abc import Sequence
 from datetime import datetime
 from pathlib import Path
-from typing import Sequence
 
 import pandas as pd
 
@@ -38,8 +39,9 @@ def alert_key(date, store_id, sku_id) -> str:
     return f"{day}|{store_id}|{sku_id}"
 
 
-def alert_keys_frame(frame: pd.DataFrame, *, date_col: str = "date",
-                     store_col: str = "store_id", sku_col: str = "sku_id") -> pd.Series:
+def alert_keys_frame(
+    frame: pd.DataFrame, *, date_col: str = "date", store_col: str = "store_id", sku_col: str = "sku_id"
+) -> pd.Series:
     """Vectorised alert_key for a frame (empty-safe)."""
     if frame is None or len(frame) == 0:
         return pd.Series(dtype=str)
@@ -64,14 +66,16 @@ def loop_step_states(current: str | Sequence[str] | None) -> list[dict[str, str 
         raise ValueError(f"Unknown loop step(s): {sorted(bad)}")
     out = []
     for code, title, blurb in LOOP_STEPS:
-        out.append({
-            "code": code,
-            "title": title,
-            "blurb": blurb,
-            "active": code in cur,
-            # Verify stays quieter on pages that are not yet on that step.
-            "upcoming": code == "verify" and code not in cur,
-        })
+        out.append(
+            {
+                "code": code,
+                "title": title,
+                "blurb": blurb,
+                "active": code in cur,
+                # Verify stays quieter on pages that are not yet on that step.
+                "upcoming": code == "verify" and code not in cur,
+            }
+        )
     return out
 
 

@@ -1,4 +1,5 @@
 """Shared helpers: logging and fast group-wise operations on a panel sorted by (series, date)."""
+
 from __future__ import annotations
 
 import json
@@ -47,6 +48,7 @@ def _json_default(o):
 # (preprocessing builds a complete daily grid), so a row offset equals a day offset.
 # ---------------------------------------------------------------------------
 
+
 def group_starts(series_codes: np.ndarray) -> np.ndarray:
     starts = np.ones(len(series_codes), dtype=bool)
     if len(series_codes) > 1:
@@ -75,7 +77,7 @@ def _window_bounds(starts: np.ndarray, window: int, exclude_current: bool):
     n = len(starts)
     i = np.arange(n)
     start_idx = group_start_index(starts)
-    hi = i if exclude_current else i + 1          # exclusive upper bound in cumsum space
+    hi = i if exclude_current else i + 1  # exclusive upper bound in cumsum space
     lo = np.maximum(hi - window, start_idx)
     lo = np.minimum(lo, hi)
     return lo, hi
@@ -88,8 +90,9 @@ def rolling_sum(values: np.ndarray, starts: np.ndarray, window: int, exclude_cur
     return cs[hi] - cs[lo]
 
 
-def rolling_mean(values: np.ndarray, starts: np.ndarray, window: int, min_periods: int = 1,
-                 exclude_current: bool = True) -> np.ndarray:
+def rolling_mean(
+    values: np.ndarray, starts: np.ndarray, window: int, min_periods: int = 1, exclude_current: bool = True
+) -> np.ndarray:
     """Mean of non-NaN values over the trailing window (by default excluding the current row)."""
     v = np.asarray(values, dtype=float)
     valid = ~np.isnan(v)

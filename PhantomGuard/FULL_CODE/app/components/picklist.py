@@ -1,4 +1,5 @@
 """Printable shelf-check list (standalone HTML, one page per store)."""
+
 from __future__ import annotations
 
 import html
@@ -56,8 +57,13 @@ def _ni(x, default: str = "—") -> str:
         return default
 
 
-def picklist_html(q: pd.DataFrame, day: pd.Timestamp, names: dict[str, str], barcodes: dict[str, str] | None = None,
-                  synthetic: bool = False) -> str:
+def picklist_html(
+    q: pd.DataFrame,
+    day: pd.Timestamp,
+    names: dict[str, str],
+    barcodes: dict[str, str] | None = None,
+    synthetic: bool = False,
+) -> str:
     """q: alert rows (store_id, rank, product_name, pack_size, sku_id, category, on_hand, zero_streak,
     risk_score, possible_cause_code)."""
     barcodes = barcodes or {}
@@ -74,7 +80,8 @@ def picklist_html(q: pd.DataFrame, day: pd.Timestamp, names: dict[str, str], bar
                 f"<td class='n risk'>{d['risk_score']:.0f}</td>"
                 f"<td>{_e(WHERE_TO_LOOK.get(str(d.get('possible_cause_code')), WHERE_TO_LOOK['unclear']))}</td>"
                 f"<td class='res'><span class='box'></span>On shelf <span class='box'></span>Empty<br>"
-                f"<span class='box'></span>Backroom <span class='box'></span>Damaged<br>Count: ______</td></tr>")
+                f"<span class='box'></span>Backroom <span class='box'></span>Damaged<br>Count: ______</td></tr>"
+            )
         syn = "<span class='syn'>SYNTHETIC DATA</span><br>" if synthetic else ""
         pages.append(
             f"<div class='page'><div class='head'><div><div class='brand'>PhantomGuard · shelf-check list</div>"
@@ -85,6 +92,9 @@ def picklist_html(q: pd.DataFrame, day: pd.Timestamp, names: dict[str, str], bar
             f"<th>Rank score</th><th>Where to look</th><th>Result</th></tr></thead><tbody>{''.join(rows)}</tbody></table>"
             f"<div class='foot'><span>Record each result in PhantomGuard → Physical Inspection. Rank score is a "
             f"0-100 ordering, not a probability; system stock does not prove the item is on the shelf.</span>"
-            f"<span>Page {len(pages) + 1}</span></div></div>")
-    return (f"<!doctype html><html><head><meta charset='utf-8'><title>PhantomGuard pick list {day:%Y-%m-%d}</title>"
-            f"<style>{CSS}</style></head><body>{''.join(pages)}</body></html>")
+            f"<span>Page {len(pages) + 1}</span></div></div>"
+        )
+    return (
+        f"<!doctype html><html><head><meta charset='utf-8'><title>PhantomGuard pick list {day:%Y-%m-%d}</title>"
+        f"<style>{CSS}</style></head><body>{''.join(pages)}</body></html>"
+    )

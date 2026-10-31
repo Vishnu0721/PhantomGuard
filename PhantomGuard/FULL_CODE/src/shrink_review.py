@@ -9,9 +9,11 @@ S0 product rules:
 
 S1: build a review table from audits ⨝ alert rows (for system on_hand / product / cause hint).
 """
+
 from __future__ import annotations
 
-from typing import Any, Mapping
+from collections.abc import Mapping
+from typing import Any
 
 import numpy as np
 import pandas as pd
@@ -103,10 +105,25 @@ def build_shrink_review(
     Rows without a physical count are omitted (cannot compute variance honestly).
     """
     empty_cols = [
-        "alert_date", "store_id", "sku_id", "product_name", "system_on_hand", "physical_count",
-        "variance", "variance_units", "outcome", "status", "status_label", "cause_hint",
-        "follow_up_needed", "action_taken", "unit_price", "gap_rupees", "audit_id",
-        "count_source", "theft_claim",
+        "alert_date",
+        "store_id",
+        "sku_id",
+        "product_name",
+        "system_on_hand",
+        "physical_count",
+        "variance",
+        "variance_units",
+        "outcome",
+        "status",
+        "status_label",
+        "cause_hint",
+        "follow_up_needed",
+        "action_taken",
+        "unit_price",
+        "gap_rupees",
+        "audit_id",
+        "count_source",
+        "theft_claim",
     ]
     if audits is None or len(audits) == 0:
         return pd.DataFrame(columns=empty_cols)
@@ -158,7 +175,7 @@ def build_shrink_review(
 
     rows = []
     for r in merged.itertuples(index=False):
-        phys = float(getattr(r, "physical_qty"))
+        phys = float(r.physical_qty)
         system = getattr(r, "system_on_hand", None)
         var = stock_variance(system, phys)
         if var is None:
@@ -167,7 +184,10 @@ def build_shrink_review(
         follow = getattr(r, "follow_up_needed", 0)
         action = getattr(r, "action_taken", None)
         status = shrink_status(
-            outcome=outcome, follow_up_needed=follow, action_taken=action, variance=var,
+            outcome=outcome,
+            follow_up_needed=follow,
+            action_taken=action,
+            variance=var,
         )
         corrected = _count(getattr(r, "corrected_on_hand", None))
         count_source = "corrected_on_hand" if corrected is not None else "units_found"
@@ -176,27 +196,29 @@ def build_shrink_review(
         cause = ""
         if cause_col and hasattr(r, cause_col):
             cause = getattr(r, cause_col) or ""
-        rows.append({
-            "alert_date": str(getattr(r, "alert_date"))[:10],
-            "store_id": str(getattr(r, "store_id")),
-            "sku_id": str(getattr(r, "sku_id")),
-            "product_name": getattr(r, "product_name", "") or "",
-            "system_on_hand": float(_count(system)) if _count(system) is not None else np.nan,
-            "physical_count": phys,
-            "variance": var,
-            "variance_units": var,
-            "outcome": outcome,
-            "status": status,
-            "status_label": STATUS_LABELS.get(status or "", status),
-            "cause_hint": str(cause) if cause else "",
-            "follow_up_needed": int(follow or 0),
-            "action_taken": action,
-            "unit_price": price if price is not None else np.nan,
-            "gap_rupees": gap_inr if gap_inr is not None else np.nan,
-            "audit_id": getattr(r, "id", None),
-            "count_source": count_source,
-            "theft_claim": False,  # never auto-claim theft
-        })
+        rows.append(
+            {
+                "alert_date": str(r.alert_date)[:10],
+                "store_id": str(r.store_id),
+                "sku_id": str(r.sku_id),
+                "product_name": getattr(r, "product_name", "") or "",
+                "system_on_hand": float(_count(system)) if _count(system) is not None else np.nan,
+                "physical_count": phys,
+                "variance": var,
+                "variance_units": var,
+                "outcome": outcome,
+                "status": status,
+                "status_label": STATUS_LABELS.get(status or "", status),
+                "cause_hint": str(cause) if cause else "",
+                "follow_up_needed": int(follow or 0),
+                "action_taken": action,
+                "unit_price": price if price is not None else np.nan,
+                "gap_rupees": gap_inr if gap_inr is not None else np.nan,
+                "audit_id": getattr(r, "id", None),
+                "count_source": count_source,
+                "theft_claim": False,  # never auto-claim theft
+            }
+        )
     if not rows:
         return pd.DataFrame(columns=empty_cols)
     out = pd.DataFrame(rows)

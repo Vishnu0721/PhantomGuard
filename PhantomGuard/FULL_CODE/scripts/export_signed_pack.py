@@ -1,7 +1,8 @@
 """WP3.5 — Write a signed export pack (manifest + SHA-256) for audit.
 
-  py -3.11 scripts/export_signed_pack.py --config configs/real.yaml
+py -3.11 scripts/export_signed_pack.py --config configs/real.yaml
 """
+
 from __future__ import annotations
 
 import argparse
@@ -41,6 +42,7 @@ def main() -> int:
     sub = cfg.get("submission") or {}
     if sub.get("path"):
         from src.config import resolve
+
         candidates.insert(0, resolve(sub["path"]))
 
     written = write_signed_pack(

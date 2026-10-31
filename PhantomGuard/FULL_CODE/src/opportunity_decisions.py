@@ -4,6 +4,7 @@ Accepted / Deferred / Rejected are local ops notes. They never replenish stock,
 change prices, retrain models, or alter ranking / submission.
 Stored in the same SQLite file as audits (separate table).
 """
+
 from __future__ import annotations
 
 import sqlite3
@@ -89,9 +90,7 @@ class OpportunityDecisionStore:
 
     def all(self) -> pd.DataFrame:
         with closing(self._conn()) as con:
-            return pd.read_sql_query(
-                "SELECT * FROM opportunity_decisions ORDER BY id DESC", con
-            )
+            return pd.read_sql_query("SELECT * FROM opportunity_decisions ORDER BY id DESC", con)
 
     def latest_for_as_of(self, as_of_date) -> pd.DataFrame:
         """Latest decision per store×SKU for one business as-of date."""
@@ -109,10 +108,7 @@ class OpportunityDecisionStore:
         df = self.all()
         if df.empty:
             return None
-        hit = df[
-            (df["store_id"].astype(str) == str(store_id))
-            & (df["sku_id"].astype(str) == str(sku_id))
-        ]
+        hit = df[(df["store_id"].astype(str) == str(store_id)) & (df["sku_id"].astype(str) == str(sku_id))]
         if hit.empty:
             return None
         return hit.sort_values("id").iloc[-1].to_dict()

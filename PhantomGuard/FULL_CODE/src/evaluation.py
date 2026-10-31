@@ -4,6 +4,7 @@ after predictions have been produced. Nothing computed here feeds back into feat
 Precision@K is averaged over store-days. Until the official evaluate.py is available the denominator
 is configurable (evaluation.precision_mode) and both variants are reported.
 """
+
 from __future__ import annotations
 
 import numpy as np
@@ -33,8 +34,11 @@ def load_hidden_labels(cfg: dict) -> pd.DataFrame | None:
 
 def _episodes(truth: pd.DataFrame) -> pd.DataFrame:
     t = truth.sort_values(["store_id", "sku_id", "date"]).reset_index(drop=True)
-    new = (t["store_id"] != t["store_id"].shift()) | (t["sku_id"] != t["sku_id"].shift()) | \
-          (t["date"] - t["date"].shift() != pd.Timedelta(days=1))
+    new = (
+        (t["store_id"] != t["store_id"].shift())
+        | (t["sku_id"] != t["sku_id"].shift())
+        | (t["date"] - t["date"].shift() != pd.Timedelta(days=1))
+    )
     t["episode"] = new.cumsum()
     return t
 
@@ -58,13 +62,18 @@ def episode_timing_breakdown(
     a = alerts.copy()
     a["store_id"] = a["store_id"].astype(str)
     a["sku_id"] = a["sku_id"].astype(str)
-    pos = set(zip(truth["date"].to_numpy(), truth["store_id"].astype(str), truth["sku_id"].astype(str)))
-    a["hit"] = [(d, str(s), str(k_)) in pos
-                for d, s, k_ in zip(a["date"].to_numpy(), a["store_id"], a["sku_id"])]
+    pos = set(zip(truth["date"].to_numpy(), truth["store_id"].astype(str), truth["sku_id"].astype(str), strict=False))
+    a["hit"] = [
+        (d, str(s), str(k_)) in pos for d, s, k_ in zip(a["date"].to_numpy(), a["store_id"], a["sku_id"], strict=False)
+    ]
     ep = _episodes(truth.assign(store_id=truth["store_id"].astype(str), sku_id=truth["sku_id"].astype(str)))
-    flagged = set(zip(a.loc[a["hit"], "date"].to_numpy(), a.loc[a["hit"], "store_id"], a.loc[a["hit"], "sku_id"]))
-    ep["flagged"] = [(d, str(s), str(k_)) in flagged
-                     for d, s, k_ in zip(ep["date"].to_numpy(), ep["store_id"], ep["sku_id"])]
+    flagged = set(
+        zip(a.loc[a["hit"], "date"].to_numpy(), a.loc[a["hit"], "store_id"], a.loc[a["hit"], "sku_id"], strict=False)
+    )
+    ep["flagged"] = [
+        (d, str(s), str(k_)) in flagged
+        for d, s, k_ in zip(ep["date"].to_numpy(), ep["store_id"], ep["sku_id"], strict=False)
+    ]
     per_ep = ep.groupby("episode").agg(start=("date", "min"), length=("date", "size"), detected=("flagged", "any"))
     first = ep[ep["flagged"]].groupby("episode")["date"].min()
     per_ep["delay"] = (first - per_ep["start"]).dt.days
@@ -88,8 +97,10 @@ def episode_timing_breakdown(
         "share_early_of_detected": float(early / n_det) if n_det else float("nan"),
         "detection_delay_median_days": float(delays.median()) if n_det else float("nan"),
         "early_max_delay_days": int(early_max_delay_days),
-        "note": ("early = first top-K hit within early_max_delay_days of episode start; "
-                 "late = detected later; missed = never in top-K on any episode day."),
+        "note": (
+            "early = first top-K hit within early_max_delay_days of episode start; "
+            "late = detected later; missed = never in top-K on any episode day."
+        ),
     }
 
 
@@ -125,23 +136,39 @@ def time_window_precision_slices(
         aa = a[(a["date"] >= lo) & (a["date"] < hi)]
         tt = t[(t["date"] >= lo) & (t["date"] < hi)]
         if aa.empty:
-            rows.append({"slice": i + 1, "start": str(lo.date()), "end": str((hi - pd.Timedelta(days=1)).date()),
-                         "precision_at_k_fixed_k": None, "event_recall": None, "alerts": 0})
+            rows.append(
+                {
+                    "slice": i + 1,
+                    "start": str(lo.date()),
+                    "end": str((hi - pd.Timedelta(days=1)).date()),
+                    "precision_at_k_fixed_k": None,
+                    "event_recall": None,
+                    "alerts": 0,
+                }
+            )
             continue
         m = metrics_from_alerts(aa, tt, None, k)
-        rows.append({
-            "slice": i + 1,
-            "start": str(lo.date()),
-            "end": str((hi - pd.Timedelta(days=1)).date()),
-            "precision_at_k_fixed_k": m.get("precision_at_k_fixed_k"),
-            "event_recall": m.get("event_recall"),
-            "recall_at_k": m.get("recall_at_k"),
-            "detection_delay_median_days": m.get("detection_delay_median_days"),
-            "alerts": m.get("alerts"),
-        })
-    return {"available": True, "n_slices": n_slices, "slices": rows,
-            "note": ("Local metrics_from_alerts on equal calendar thirds, "
-                     "restricted to stores present in truth — not a second official evaluate.py run.")}
+        rows.append(
+            {
+                "slice": i + 1,
+                "start": str(lo.date()),
+                "end": str((hi - pd.Timedelta(days=1)).date()),
+                "precision_at_k_fixed_k": m.get("precision_at_k_fixed_k"),
+                "event_recall": m.get("event_recall"),
+                "recall_at_k": m.get("recall_at_k"),
+                "detection_delay_median_days": m.get("detection_delay_median_days"),
+                "alerts": m.get("alerts"),
+            }
+        )
+    return {
+        "available": True,
+        "n_slices": n_slices,
+        "slices": rows,
+        "note": (
+            "Local metrics_from_alerts on equal calendar thirds, "
+            "restricted to stores present in truth — not a second official evaluate.py run."
+        ),
+    }
 
 
 def precision_at_rank_cutoffs(
@@ -161,7 +188,7 @@ def precision_at_rank_cutoffs(
         return {f"precision_at_{c}": float("nan") for c in cutoffs}
     truth = truth[KEY].drop_duplicates()
     truth_stores = set(truth["store_id"].astype(str))
-    pos = set(zip(truth["date"].to_numpy(), truth["store_id"].astype(str), truth["sku_id"].astype(str)))
+    pos = set(zip(truth["date"].to_numpy(), truth["store_id"].astype(str), truth["sku_id"].astype(str), strict=False))
     a = alerts.copy()
     a["store_id"] = a["store_id"].astype(str)
     a["sku_id"] = a["sku_id"].astype(str)
@@ -169,7 +196,7 @@ def precision_at_rank_cutoffs(
     if a.empty:
         return {f"precision_at_{c}": float("nan") for c in cutoffs}
     a["rank"] = pd.to_numeric(a["rank"], errors="coerce")
-    a["hit"] = [(d, s, k_) in pos for d, s, k_ in zip(a["date"].to_numpy(), a["store_id"], a["sku_id"])]
+    a["hit"] = [(d, s, k_) in pos for d, s, k_ in zip(a["date"].to_numpy(), a["store_id"], a["sku_id"], strict=False)]
     out: dict[str, float] = {}
     for c in cutoffs:
         sub = a[a["rank"].notna() & (a["rank"] <= int(c))]
@@ -181,15 +208,16 @@ def precision_at_rank_cutoffs(
     return out
 
 
-def metrics_from_alerts(alerts: pd.DataFrame, truth: pd.DataFrame, candidates: pd.DataFrame | None,
-                        k: int, score_col: str = "score") -> dict:
+def metrics_from_alerts(
+    alerts: pd.DataFrame, truth: pd.DataFrame, candidates: pd.DataFrame | None, k: int, score_col: str = "score"
+) -> dict:
     """alerts: ranked top-K rows (date, store_id, sku_id, rank, score, ...).
     truth: positive rows (date, store_id, sku_id) for the same period.
     candidates: all scored candidate rows (for PR-AUC); optional."""
     truth = truth[KEY].drop_duplicates()
-    pos = set(zip(truth["date"].to_numpy(), truth["store_id"], truth["sku_id"]))
+    pos = set(zip(truth["date"].to_numpy(), truth["store_id"], truth["sku_id"], strict=False))
     a = alerts.copy()
-    a["hit"] = [(d, s, k_) in pos for d, s, k_ in zip(a["date"].to_numpy(), a["store_id"], a["sku_id"])]
+    a["hit"] = [(d, s, k_) in pos for d, s, k_ in zip(a["date"].to_numpy(), a["store_id"], a["sku_id"], strict=False)]
     g = a.groupby(["date", "store_id"])["hit"].agg(["sum", "size"])
     res = {
         "store_days_with_alerts": int(len(g)),
@@ -201,34 +229,48 @@ def metrics_from_alerts(alerts: pd.DataFrame, truth: pd.DataFrame, candidates: p
         "recall_at_k": float(a["hit"].sum() / len(truth)) if len(truth) else float("nan"),
     }
     ep = _episodes(truth)
-    flagged = set(zip(a.loc[a["hit"], "date"].to_numpy(), a.loc[a["hit"], "store_id"], a.loc[a["hit"], "sku_id"]))
-    ep["flagged"] = [(d, s, k_) in flagged for d, s, k_ in zip(ep["date"].to_numpy(), ep["store_id"], ep["sku_id"])]
+    flagged = set(
+        zip(a.loc[a["hit"], "date"].to_numpy(), a.loc[a["hit"], "store_id"], a.loc[a["hit"], "sku_id"], strict=False)
+    )
+    ep["flagged"] = [
+        (d, s, k_) in flagged for d, s, k_ in zip(ep["date"].to_numpy(), ep["store_id"], ep["sku_id"], strict=False)
+    ]
     per_ep = ep.groupby("episode").agg(start=("date", "min"), length=("date", "size"), detected=("flagged", "any"))
     first = ep[ep["flagged"]].groupby("episode")["date"].min()
     per_ep["delay"] = (first - per_ep["start"]).dt.days
-    res.update({
-        "episodes": int(len(per_ep)),
-        "event_recall": float(per_ep["detected"].mean()) if len(per_ep) else float("nan"),
-        "event_recall_episodes_ge_3_days": float(per_ep.loc[per_ep["length"] >= 3, "detected"].mean())
-        if (per_ep["length"] >= 3).any() else float("nan"),
-        "detection_delay_median_days": float(per_ep["delay"].median()) if per_ep["detected"].any() else float("nan"),
-        "detection_delay_mean_days": float(per_ep["delay"].mean()) if per_ep["detected"].any() else float("nan"),
-    })
+    res.update(
+        {
+            "episodes": int(len(per_ep)),
+            "event_recall": float(per_ep["detected"].mean()) if len(per_ep) else float("nan"),
+            "event_recall_episodes_ge_3_days": float(per_ep.loc[per_ep["length"] >= 3, "detected"].mean())
+            if (per_ep["length"] >= 3).any()
+            else float("nan"),
+            "detection_delay_median_days": float(per_ep["delay"].median())
+            if per_ep["detected"].any()
+            else float("nan"),
+            "detection_delay_mean_days": float(per_ep["delay"].mean()) if per_ep["detected"].any() else float("nan"),
+        }
+    )
     det_ep = per_ep[per_ep["detected"]]
-    res.update({
-        "episode_length_mean_days": float(per_ep["length"].mean()) if len(per_ep) else float("nan"),
-        "detected_episode_length_mean_days": float(det_ep["length"].mean()) if len(det_ep) else float("nan"),
-        # day of the episode on which it was first flagged (1 = its first day)
-        "detection_day_mean": float((det_ep["delay"] + 1).mean()) if len(det_ep) else float("nan"),
-        # phantom days that would not have happened if each flagged episode were fixed the day it was flagged
-        "phantom_days_after_first_flag": int((det_ep["length"] - det_ep["delay"] - 1).sum()) if len(det_ep) else 0,
-    })
+    res.update(
+        {
+            "episode_length_mean_days": float(per_ep["length"].mean()) if len(per_ep) else float("nan"),
+            "detected_episode_length_mean_days": float(det_ep["length"].mean()) if len(det_ep) else float("nan"),
+            # day of the episode on which it was first flagged (1 = its first day)
+            "detection_day_mean": float((det_ep["delay"] + 1).mean()) if len(det_ep) else float("nan"),
+            # phantom days that would not have happened if each flagged episode were fixed the day it was flagged
+            "phantom_days_after_first_flag": int((det_ep["length"] - det_ep["delay"] - 1).sum()) if len(det_ep) else 0,
+        }
+    )
     if candidates is not None and len(candidates):
         from sklearn.metrics import average_precision_score
+
         c = candidates[["date", "store_id", "sku_id", score_col]].copy()
         c["store_id"] = c["store_id"].astype(str)
         c["sku_id"] = c["sku_id"].astype(str)
-        y = np.array([(d, s, k_) in pos for d, s, k_ in zip(c["date"].to_numpy(), c["store_id"], c["sku_id"])])
+        y = np.array(
+            [(d, s, k_) in pos for d, s, k_ in zip(c["date"].to_numpy(), c["store_id"], c["sku_id"], strict=False)]
+        )
         sc = c[score_col].to_numpy(dtype=float)
         ok = np.isfinite(sc)
         res["pr_auc_candidates"] = float(average_precision_score(y[ok], sc[ok])) if y[ok].any() else float("nan")
@@ -240,32 +282,55 @@ def metrics_from_alerts(alerts: pd.DataFrame, truth: pd.DataFrame, candidates: p
         sd = sd.loc[sd.index.isin(g.index)] if len(g) else sd
         n_pred = np.minimum(sd["size"], k)
         res["precision_at_k_ceiling"] = float((np.minimum(sd["sum"], k) / n_pred).mean()) if len(sd) else float("nan")
-        reach = set(zip(c.loc[y, "date"].to_numpy(), c.loc[y, "store_id"], c.loc[y, "sku_id"]))
-        ep["reachable"] = [(d, s, k_) in reach for d, s, k_ in zip(ep["date"].to_numpy(), ep["store_id"], ep["sku_id"])]
+        reach = set(zip(c.loc[y, "date"].to_numpy(), c.loc[y, "store_id"], c.loc[y, "sku_id"], strict=False))
+        ep["reachable"] = [
+            (d, s, k_) in reach for d, s, k_ in zip(ep["date"].to_numpy(), ep["store_id"], ep["sku_id"], strict=False)
+        ]
         reachable = ep.groupby("episode")["reachable"].any()
-        res["event_recall_reachable"] = float(per_ep.loc[reachable[reachable].index, "detected"].mean()) \
-            if reachable.any() else float("nan")
+        res["event_recall_reachable"] = (
+            float(per_ep.loc[reachable[reachable].index, "detected"].mean()) if reachable.any() else float("nan")
+        )
     return res
 
 
 def _split_rows(p: pd.DataFrame, split: str, detectors: list[str]) -> pd.DataFrame:
     """Rows of one split with only the columns ranking and evaluation need (keeps memory flat)."""
-    cols = ["date", "store_id", "sku_id", "candidate", "split", "on_hand", "est_value_missed", "velocity_band",
-            "peer_ratio_7", "store_zero_share"]
+    cols = [
+        "date",
+        "store_id",
+        "sku_id",
+        "candidate",
+        "split",
+        "on_hand",
+        "est_value_missed",
+        "velocity_band",
+        "peer_ratio_7",
+        "store_zero_share",
+    ]
     cols += [f"{kind}_{d}" for d in detectors for kind in ("score", "risk")]
     return p.loc[p["split"].to_numpy() == split, [c for c in cols if c in p.columns]]
 
 
-def per_store_metrics(alerts: pd.DataFrame, truth: pd.DataFrame, k: int,
-                      candidates: pd.DataFrame | None = None) -> dict:
+def per_store_metrics(
+    alerts: pd.DataFrame, truth: pd.DataFrame, k: int, candidates: pd.DataFrame | None = None
+) -> dict:
     """Precision@K, its ceiling, recall, event recall and delay for each store separately."""
     out = {}
     t_store = truth.assign(store_id=truth["store_id"].astype(str))
     c_store = None
     if candidates is not None:
         c_store = candidates.assign(store_id=candidates["store_id"].astype(str))
-    keys = ("alerts", "hits", "positive_rows", "precision_at_k_per_prediction_count", "precision_at_k_ceiling",
-            "recall_at_k", "episodes", "event_recall", "detection_delay_median_days")
+    keys = (
+        "alerts",
+        "hits",
+        "positive_rows",
+        "precision_at_k_per_prediction_count",
+        "precision_at_k_ceiling",
+        "recall_at_k",
+        "episodes",
+        "event_recall",
+        "detection_delay_median_days",
+    )
     for sid, a in alerts.groupby("store_id"):
         cs = c_store[c_store["store_id"] == str(sid)] if c_store is not None else None
         m = metrics_from_alerts(a, t_store[t_store["store_id"] == str(sid)], cs, k)
@@ -273,14 +338,21 @@ def per_store_metrics(alerts: pd.DataFrame, truth: pd.DataFrame, k: int,
     return out
 
 
-def _with_breakdowns(m: dict, alerts: pd.DataFrame, t: pd.DataFrame, pos: set, k: int,
-                     candidates: pd.DataFrame | None = None) -> dict:
-    hit = np.array([(d, s, k_) in pos for d, s, k_ in
-                    zip(alerts["date"].to_numpy(), alerts["store_id"], alerts["sku_id"])], dtype=bool)
+def _with_breakdowns(
+    m: dict, alerts: pd.DataFrame, t: pd.DataFrame, pos: set, k: int, candidates: pd.DataFrame | None = None
+) -> dict:
+    hit = np.array(
+        [
+            (d, s, k_) in pos
+            for d, s, k_ in zip(alerts["date"].to_numpy(), alerts["store_id"], alerts["sku_id"], strict=False)
+        ],
+        dtype=bool,
+    )
     if "velocity_band" in alerts.columns:
         m["by_velocity_band"] = {
             str(band): {"alerts": int(len(ix)), "hit_rate": float(hit[ix].mean())}
-            for band, ix in alerts.groupby("velocity_band", observed=True).indices.items()}
+            for band, ix in alerts.groupby("velocity_band", observed=True).indices.items()
+        }
     m["by_store"] = per_store_metrics(alerts, t, k, candidates)
     return m
 
@@ -293,14 +365,19 @@ def random_baseline(sub: pd.DataFrame, truth: pd.DataFrame, k: int, seed: int = 
     from every item with recorded stock (no eligibility filter). Recall, event recall and delay come from one
     seeded random ranking of the candidates.
     """
-    pos = set(zip(truth["date"].to_numpy(), truth["store_id"].astype(str), truth["sku_id"].astype(str)))
+    pos = set(zip(truth["date"].to_numpy(), truth["store_id"].astype(str), truth["sku_id"].astype(str), strict=False))
     keys = ["date", "store_id", "sku_id"]
-    keep = [c for c in ("candidate", "on_hand", "est_value_missed", "velocity_band",
-                        "peer_ratio_7", "store_zero_share") if c in sub.columns]
+    keep = [
+        c
+        for c in ("candidate", "on_hand", "est_value_missed", "velocity_band", "peer_ratio_7", "store_zero_share")
+        if c in sub.columns
+    ]
     frame = sub[keys + keep].copy()
     frame["store_id"] = frame["store_id"].astype(str)
     frame["sku_id"] = frame["sku_id"].astype(str)
-    frame["y"] = [(d, s, q) in pos for d, s, q in zip(frame["date"].to_numpy(), frame["store_id"], frame["sku_id"])]
+    frame["y"] = [
+        (d, s, q) in pos for d, s, q in zip(frame["date"].to_numpy(), frame["store_id"], frame["sku_id"], strict=False)
+    ]
 
     # Same shelf pool the ranked list uses, so the random expectation is comparable.
     cand = frame[frame["candidate"].fillna(False) & shelf_mask(frame)]
@@ -317,16 +394,23 @@ def random_baseline(sub: pd.DataFrame, truth: pd.DataFrame, k: int, seed: int = 
     cands = frame.loc[shelf, keys + ["score_random"]].rename(columns={"score_random": "score"})
     m = metrics_from_alerts(alerts, truth, cands, k)
     m["precision_at_k_per_prediction_count"] = float((sd["sum"] / sd["size"]).mean()) if len(sd) else float("nan")
-    m["precision_at_k_fixed_k"] = float((np.minimum(sd["size"], k) * sd["sum"] / sd["size"] / k).mean()) \
-        if len(sd) else float("nan")
+    m["precision_at_k_fixed_k"] = (
+        float((np.minimum(sd["size"], k) * sd["sum"] / sd["size"] / k).mean()) if len(sd) else float("nan")
+    )
     m["precision_random_in_stock"] = float(sd_stock.mean()) if len(sd_stock) else float("nan")
-    m["method"] = (f"expected precision of random picks; recall/event recall/delay from one random ranking "
-                   f"(seed {seed})")
+    m["method"] = f"expected precision of random picks; recall/event recall/delay from one random ranking (seed {seed})"
     return _with_breakdowns(m, alerts, truth, pos, k, cands)
 
 
-def evaluate_detectors(p: pd.DataFrame, truth: pd.DataFrame, detectors: list[str], k: int, split: str,
-                       by_band: bool = True, include_random: bool = False) -> dict:
+def evaluate_detectors(
+    p: pd.DataFrame,
+    truth: pd.DataFrame,
+    detectors: list[str],
+    k: int,
+    split: str,
+    by_band: bool = True,
+    include_random: bool = False,
+) -> dict:
     """Evaluate each detector on rows of the given split against the given truth rows.
 
     by_band adds hit rate by velocity band and per-store metrics. include_random adds a `random` entry
@@ -334,13 +418,12 @@ def evaluate_detectors(p: pd.DataFrame, truth: pd.DataFrame, detectors: list[str
     sub = _split_rows(p, split, detectors)
     dates = sub["date"].unique()
     t = truth[truth["date"].isin(dates)]
-    pos = set(zip(t["date"].to_numpy(), t["store_id"], t["sku_id"]))
+    pos = set(zip(t["date"].to_numpy(), t["store_id"], t["sku_id"], strict=False))
     out = {}
     for det in detectors:
         alerts = rank_top_k(sub, det, k)
         shelf = sub["candidate"].fillna(False) & shelf_mask(sub)
-        cands = sub.loc[shelf, ["date", "store_id", "sku_id", f"score_{det}"]].rename(
-            columns={f"score_{det}": "score"})
+        cands = sub.loc[shelf, ["date", "store_id", "sku_id", f"score_{det}"]].rename(columns={f"score_{det}": "score"})
         m = metrics_from_alerts(alerts, t, cands, k)
         out[det] = _with_breakdowns(m, alerts, t, pos, k, cands) if by_band else m
     if include_random:
@@ -364,6 +447,7 @@ def cross_store_ablation(feats: pd.DataFrame, truth: pd.DataFrame, k: int, split
     if sub.empty:
         return {"available": False, "reason": "no rows in this split"}
     from .anomaly_detection import statistical_score
+
     t = truth[truth["date"].isin(sub["date"].unique())]
 
     def _scored(use_peer: bool) -> pd.DataFrame:
@@ -395,24 +479,29 @@ def cross_store_ablation(feats: pd.DataFrame, truth: pd.DataFrame, k: int, split
     else:
         finding = "Cross-store evidence lowered Precision@K on this test, so it is not helping here."
     return {
-        "available": True, "detector": "statistical",
-        "with_cross_store_precision_at_k": with_p, "without_cross_store_precision_at_k": without_p,
-        "with_cross_store_alerts": with_n, "without_cross_store_alerts": without_n,
+        "available": True,
+        "detector": "statistical",
+        "with_cross_store_precision_at_k": with_p,
+        "without_cross_store_precision_at_k": without_p,
+        "with_cross_store_alerts": with_n,
+        "without_cross_store_alerts": without_n,
         "finding": finding,
-        "note": ("Statistical detector only, same test rows. With: peer damping, and chain-wide or "
-                 "store-silent rows removed from each store's list. Without: peer factor forced to 1 and "
-                 "those rows left on the list. The supervised model is not retrained."),
+        "note": (
+            "Statistical detector only, same test rows. With: peer damping, and chain-wide or "
+            "store-silent rows removed from each store's list. Without: peer factor forced to 1 and "
+            "those rows left on the list. The supervised model is not retrained."
+        ),
     }
 
 
 def daily_precision(p: pd.DataFrame, truth: pd.DataFrame, detectors: list[str], k: int, split: str) -> pd.DataFrame:
     """Precision@K per day (mean over that day's store-days), one column per detector."""
     sub = _split_rows(p, split, detectors)
-    pos = set(zip(truth["date"].to_numpy(), truth["store_id"], truth["sku_id"]))
+    pos = set(zip(truth["date"].to_numpy(), truth["store_id"], truth["sku_id"], strict=False))
     frames = []
     for det in detectors:
         a = rank_top_k(sub, det, k)
-        a["hit"] = [(d, s, q) in pos for d, s, q in zip(a["date"].to_numpy(), a["store_id"], a["sku_id"])]
+        a["hit"] = [(d, s, q) in pos for d, s, q in zip(a["date"].to_numpy(), a["store_id"], a["sku_id"], strict=False)]
         g = a.groupby(["date", "store_id"])["hit"].mean().groupby("date").mean().rename(det)
         frames.append(g)
     return pd.concat(frames, axis=1).reset_index() if frames else pd.DataFrame()
@@ -426,16 +515,25 @@ def injected_truth(p_inj: pd.DataFrame) -> pd.DataFrame:
 
 
 def comparison_table(results: dict, k: int) -> str:
-    cols = [("precision_at_k_per_prediction_count", f"P@{k}"), ("precision_at_k_fixed_k", f"P@{k} (/{k})"),
-            ("precision_at_k_ceiling", f"P@{k} ceiling"), ("recall_at_k", f"Recall@{k}"),
-            ("event_recall", "Event recall"), ("event_recall_reachable", "Event recall (reachable)"),
-            ("detection_delay_median_days", "Median delay (d)"), ("pr_auc_candidates", "PR-AUC")]
+    cols = [
+        ("precision_at_k_per_prediction_count", f"P@{k}"),
+        ("precision_at_k_fixed_k", f"P@{k} (/{k})"),
+        ("precision_at_k_ceiling", f"P@{k} ceiling"),
+        ("recall_at_k", f"Recall@{k}"),
+        ("event_recall", "Event recall"),
+        ("event_recall_reachable", "Event recall (reachable)"),
+        ("detection_delay_median_days", "Median delay (d)"),
+        ("pr_auc_candidates", "PR-AUC"),
+    ]
     lines = ["| Detector | " + " | ".join(c[1] for c in cols) + " |", "|---|" + "---:|" * len(cols)]
     for det, m in results.items():
         vals = []
         for key, _ in cols:
             v = m.get(key, float("nan"))
-            vals.append("n/a" if v is None or (isinstance(v, float) and np.isnan(v)) else
-                        (f"{v:.1f}" if "delay" in key else f"{v:.3f}"))
+            vals.append(
+                "n/a"
+                if v is None or (isinstance(v, float) and np.isnan(v))
+                else (f"{v:.1f}" if "delay" in key else f"{v:.3f}")
+            )
         lines.append(f"| {det} | " + " | ".join(vals) + " |")
     return "\n".join(lines)

@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import copy
 
-import numpy as np
 import pandas as pd
 import pytest
 
@@ -71,6 +70,7 @@ def test_training_labels_cannot_point_at_hidden_labels(tiny_cfg):
 
 def test_generated_files_are_labelled_synthetic(tiny_cfg):
     from src.config import resolve
+
     base = resolve(tiny_cfg["dataset"]["base_dir"])
     for name in ("sales.csv", "inventory.csv", "products.csv", "labels/ground_truth_SYNTHETIC.csv"):
         df = pd.read_csv(base / name, nrows=50)
@@ -79,7 +79,9 @@ def test_generated_files_are_labelled_synthetic(tiny_cfg):
 
 
 def test_phantom_rate_is_realistic(tiny_cfg):
-    from src.config import resolve
     import json
+
+    from src.config import resolve
+
     info = json.loads((resolve(tiny_cfg["dataset"]["base_dir"]) / "DATASET_INFO.json").read_text())
     assert 0.005 < info["phantom_row_rate"] < 0.10

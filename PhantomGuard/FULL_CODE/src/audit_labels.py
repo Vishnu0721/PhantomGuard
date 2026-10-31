@@ -3,6 +3,7 @@
 Exports reviewed CONFIRMED / false-alert rows for a FUTURE train as extras.
 Never auto-retrains. Same leakage rule as training_labels_path: train split only.
 """
+
 from __future__ import annotations
 
 from pathlib import Path
@@ -19,9 +20,7 @@ def build_audit_training_frame(audits: pd.DataFrame) -> pd.DataFrame:
         return pd.DataFrame(columns=["date", "store_id", "sku_id", "is_phantom", "outcome", "source"])
     df = audits.copy()
     if "id" in df.columns:
-        df = df.sort_values("id").groupby(
-            ["alert_date", "store_id", "sku_id"], as_index=False
-        ).tail(1)
+        df = df.sort_values("id").groupby(["alert_date", "store_id", "sku_id"], as_index=False).tail(1)
     keep = df[df["outcome"].isin(CONFIRMED | NOT_PHANTOM)].copy()
     if keep.empty:
         return pd.DataFrame(columns=["date", "store_id", "sku_id", "is_phantom", "outcome", "source"])

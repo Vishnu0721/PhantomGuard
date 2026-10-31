@@ -1,4 +1,5 @@
 """Configuration loading. Paths in the YAML are resolved relative to the project root."""
+
 from __future__ import annotations
 
 import copy
@@ -98,7 +99,7 @@ class Paths:
     """Standard output locations."""
 
     @classmethod
-    def from_config(cls, cfg: dict) -> "Paths":
+    def from_config(cls, cfg: dict) -> Paths:
         return cls(resolve(cfg.get("output_root", ".")))
 
     def __init__(self, root: Path = PROJECT_ROOT):
@@ -110,7 +111,7 @@ class Paths:
         self.outputs = root / "outputs"
         self.predictions = self.outputs / "predictions"
 
-    def ensure(self) -> "Paths":
+    def ensure(self) -> Paths:
         for p in (self.processed, self.app, self.models, self.reports, self.outputs, self.predictions):
             p.mkdir(parents=True, exist_ok=True)
         return self

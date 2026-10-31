@@ -6,9 +6,10 @@ reappear on the top-20 list after a confirmed phantom?
 Never claims the inspection «fixed» the problem. Missing sales are not treated as zero.
 Does not change ranking, training, or submission.
 """
+
 from __future__ import annotations
 
-from typing import Any, Mapping
+from typing import Any
 
 import numpy as np
 import pandas as pd
@@ -22,8 +23,8 @@ RECURRENCE_DAYS = 14
 
 MIN_OBSERVED_DAYS = 2
 MIN_EXPECTED_WINDOW = 2.0
-RECOVER_RATIO = 0.70          # actual ≥ 70% of expected on observed days → recovering?
-STILL_QUIET_RATIO = 0.50      # actual < 50% of expected → still quiet
+RECOVER_RATIO = 0.70  # actual ≥ 70% of expected on observed days → recovering?
+STILL_QUIET_RATIO = 0.50  # actual < 50% of expected → still quiet
 MISSING_SHARE = 0.5
 
 LABEL_RECOVERING = "Sales recovering?"
@@ -86,10 +87,7 @@ def label_post_check(
     if n_days == 0 or n_observed < MIN_OBSERVED_DAYS or missing_share >= MISSING_SHARE:
         return {
             "label": LABEL_INSUFFICIENT,
-            "evidence": (
-                f"{n_observed} of {n_days} post-check days have observed sales "
-                f"({n_missing} missing)."
-            ),
+            "evidence": (f"{n_observed} of {n_days} post-check days have observed sales ({n_missing} missing)."),
             "hypothesis_note": "Missing sales are not treated as zero — wait for reporting before judging recovery.",
         }
 
@@ -104,8 +102,7 @@ def label_post_check(
         return {
             "label": LABEL_RECOVERING,
             "evidence": (
-                f"Sold {actual:.0f} vs {expected:.0f} expected on observed days "
-                f"(≥ {RECOVER_RATIO:.0%} of expected)."
+                f"Sold {actual:.0f} vs {expected:.0f} expected on observed days (≥ {RECOVER_RATIO:.0%} of expected)."
             ),
             "hypothesis_note": "Sales recovering? is a soft signal only — not proof the inspection fixed the issue.",
         }
@@ -165,22 +162,23 @@ def find_recurrences(
         start = pd.Timestamp(r.alert_date)
         end = start + pd.Timedelta(days=int(within_days))
         hit = al[
-            (al["store_id"] == r.store_id) & (al["sku_id"] == r.sku_id)
-            & (al["date"] > start) & (al["date"] <= end)
+            (al["store_id"] == r.store_id) & (al["sku_id"] == r.sku_id) & (al["date"] > start) & (al["date"] <= end)
         ]
         if hit.empty:
             continue
         first = hit.sort_values("date").iloc[0]
         pname = first["product_name"] if "product_name" in hit.columns else getattr(r, "product_name", "")
-        rows.append({
-            "store_id": r.store_id,
-            "sku_id": r.sku_id,
-            "audit_alert_date": start.strftime("%Y-%m-%d"),
-            "outcome": r.outcome,
-            "recur_date": pd.Timestamp(first["date"]).strftime("%Y-%m-%d"),
-            "days_after": int((pd.Timestamp(first["date"]) - start).days),
-            "product_name": pname,
-        })
+        rows.append(
+            {
+                "store_id": r.store_id,
+                "sku_id": r.sku_id,
+                "audit_alert_date": start.strftime("%Y-%m-%d"),
+                "outcome": r.outcome,
+                "recur_date": pd.Timestamp(first["date"]).strftime("%Y-%m-%d"),
+                "days_after": int((pd.Timestamp(first["date"]) - start).days),
+                "product_name": pname,
+            }
+        )
     return pd.DataFrame(rows) if rows else pd.DataFrame(columns=cols)
 
 
@@ -195,7 +193,7 @@ def recurrence_set(
     frame = find_recurrences(audits, alerts, within_days=within_days, as_of=as_of)
     if frame.empty:
         return set()
-    return set(zip(frame["store_id"].astype(str), frame["sku_id"].astype(str)))
+    return set(zip(frame["store_id"].astype(str), frame["sku_id"].astype(str), strict=False))
 
 
 def enrich_audit_outcomes(

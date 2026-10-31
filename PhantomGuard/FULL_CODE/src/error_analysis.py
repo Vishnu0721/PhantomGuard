@@ -3,6 +3,7 @@
 - False positives in ranks 9–20 (on Top-20 list, not in truth)
 - True positives at ranks 21–40 (on scored candidates outside Top-20 when available)
 """
+
 from __future__ import annotations
 
 from typing import Any
@@ -19,7 +20,7 @@ def _truth_pos(truth: pd.DataFrame) -> set[tuple]:
         t = t[t["label_type"].astype(str).isin(["phantom", "misplaced"])]
     elif "is_phantom" in t.columns:
         t = t[t["is_phantom"].astype(int) == 1]
-    return set(zip(t["date"], t["store_id"], t["sku_id"]))
+    return set(zip(t["date"], t["store_id"], t["sku_id"], strict=False))
 
 
 def false_positives_ranks(
@@ -36,9 +37,7 @@ def false_positives_ranks(
     a["sku_id"] = a["sku_id"].astype(str)
     a["rank"] = pd.to_numeric(a["rank"], errors="coerce")
     a = a[a["rank"].notna() & (a["rank"] >= rank_lo) & (a["rank"] <= rank_hi)]
-    a["is_hit"] = [
-        (d, s, k) in pos for d, s, k in zip(a["date"], a["store_id"], a["sku_id"])
-    ]
+    a["is_hit"] = [(d, s, k) in pos for d, s, k in zip(a["date"], a["store_id"], a["sku_id"], strict=False)]
     fp = a[~a["is_hit"]].copy()
     fp["error_type"] = "false_positive_in_tail"
     return fp
@@ -73,14 +72,10 @@ def missed_positives_outside_topk(
         if score_col not in c.columns:
             return pd.DataFrame()
         c["_score"] = pd.to_numeric(c[score_col], errors="coerce")
-        c["rank"] = c.groupby(["date", "store_id"])["_score"].rank(
-            ascending=False, method="first"
-        )
+        c["rank"] = c.groupby(["date", "store_id"])["_score"].rank(ascending=False, method="first")
     c["rank"] = pd.to_numeric(c["rank"], errors="coerce")
     c = c[c["rank"].notna() & (c["rank"] > top_k) & (c["rank"] <= rank_hi)]
-    c["is_hit"] = [
-        (d, s, k) in pos for d, s, k in zip(c["date"], c["store_id"], c["sku_id"])
-    ]
+    c["is_hit"] = [(d, s, k) in pos for d, s, k in zip(c["date"], c["store_id"], c["sku_id"], strict=False)]
     missed = c[c["is_hit"]].copy()
     missed["error_type"] = "true_positive_outside_top20"
     return missed

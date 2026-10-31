@@ -4,6 +4,7 @@
 
 Does not overwrite E0. Writes reports/protected_shortlist_top20.csv and membership gate JSON.
 """
+
 from __future__ import annotations
 
 import argparse

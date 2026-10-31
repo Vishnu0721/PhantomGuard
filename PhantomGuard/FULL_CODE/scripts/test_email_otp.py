@@ -1,7 +1,12 @@
-"""Verify OTP mail delivery without starting Streamlit.
+"""Verify OTP mail delivery without starting Streamlit (Phase 0 precondition).
 
-  py -3.11 scripts/test_email_otp.py --to bv793123@gmail.com
+  # Recipient can be ANY inbox — not limited to the SMTP/Resend "from" address:
+  py -3.11 scripts/test_email_otp.py --to alice@gmail.com
+  py -3.11 scripts/test_email_otp.py --to bob@outlook.com
+
+See docs/AUTH_OTP.md (from vs to).
 """
+
 from __future__ import annotations
 
 import argparse
@@ -15,8 +20,14 @@ from src.email_otp import generate_otp, send_otp_email, smtp_settings_from_env  
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--to", required=True, help="Recipient email")
+    ap = argparse.ArgumentParser(
+        description="Send a one-off OTP to --to (proves multi-recipient delivery).",
+    )
+    ap.add_argument(
+        "--to",
+        required=True,
+        help="Recipient inbox (To:). Independent of PHANTOMGUARD_SMTP_FROM / Resend from.",
+    )
     args = ap.parse_args()
     settings = smtp_settings_from_env()
     print("configured:", settings.get("configured"))
@@ -24,7 +35,8 @@ def main() -> int:
     print("resend:", bool(settings.get("resend_api_key")))
     print("host:", settings.get("host") or "(none)")
     print("user:", settings.get("user") or "(none)")
-    print("from:", settings.get("sender") or "(none)")
+    print("from (sender):", settings.get("sender") or "(none)")
+    print("to (recipient):", args.to.strip().lower())
     print("placeholder:", settings.get("placeholder_detected"))
     using_resend = bool(settings.get("resend_api_key"))
     pwd = settings.get("password") or ""
@@ -34,8 +46,7 @@ def main() -> int:
         print("password_len:", len(pwd), "(Gmail App Passwords are usually 16 letters)")
     if not settings.get("configured"):
         print(
-            "FAIL: mail not configured. Set PHANTOMGUARD_RESEND_API_KEY "
-            "or Gmail App Password in FULL_CODE/.env.",
+            "FAIL: mail not configured. Set PHANTOMGUARD_RESEND_API_KEY or Gmail App Password in FULL_CODE/.env.",
             file=sys.stderr,
         )
         print("Also clear stale PowerShell vars: Remove-Item Env:PHANTOMGUARD_SMTP_*", file=sys.stderr)
@@ -43,9 +54,7 @@ def main() -> int:
     # Only enforce Gmail App Password when we will actually use SMTP.
     if not using_resend:
         cleaned = pwd.replace(" ", "")
-        if "gmail.com" in (settings.get("host") or "").lower() and not (
-            len(cleaned) == 16 and cleaned.isalpha()
-        ):
+        if "gmail.com" in (settings.get("host") or "").lower() and not (len(cleaned) == 16 and cleaned.isalpha()):
             print(
                 "BLOCKED: Gmail needs a 16-letter App Password in PHANTOMGUARD_SMTP_PASSWORD.\n"
                 "Your current value length is "

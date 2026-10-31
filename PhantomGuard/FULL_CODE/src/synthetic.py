@@ -16,10 +16,11 @@ by R, a phantom can persist for weeks: the system never reorders and nothing sel
 Distractors that look similar but are NOT phantoms: slow movers, misplaced items, delisted SKUs,
 store closures, promotion ends.
 """
+
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass, asdict
+from dataclasses import asdict, dataclass
 from pathlib import Path
 
 import numpy as np
@@ -42,13 +43,26 @@ CATEGORIES = {
 }
 
 HOLIDAYS = {
-    "2025-01-01": "New Year", "2025-01-14": "Sankranti", "2025-01-26": "Republic Day",
-    "2025-03-14": "Holi", "2025-03-31": "Eid al-Fitr", "2025-04-14": "Ambedkar Jayanti",
-    "2025-04-18": "Good Friday", "2025-08-15": "Independence Day", "2025-08-27": "Ganesh Chaturthi",
-    "2025-10-02": "Dussehra / Gandhi Jayanti", "2025-10-20": "Diwali", "2025-10-21": "Diwali (Day 2)",
-    "2025-12-25": "Christmas", "2026-01-01": "New Year", "2026-01-14": "Sankranti",
-    "2026-01-26": "Republic Day", "2026-03-04": "Holi", "2026-03-20": "Eid al-Fitr",
-    "2026-04-03": "Good Friday", "2026-04-14": "Ambedkar Jayanti",
+    "2025-01-01": "New Year",
+    "2025-01-14": "Sankranti",
+    "2025-01-26": "Republic Day",
+    "2025-03-14": "Holi",
+    "2025-03-31": "Eid al-Fitr",
+    "2025-04-14": "Ambedkar Jayanti",
+    "2025-04-18": "Good Friday",
+    "2025-08-15": "Independence Day",
+    "2025-08-27": "Ganesh Chaturthi",
+    "2025-10-02": "Dussehra / Gandhi Jayanti",
+    "2025-10-20": "Diwali",
+    "2025-10-21": "Diwali (Day 2)",
+    "2025-12-25": "Christmas",
+    "2026-01-01": "New Year",
+    "2026-01-14": "Sankranti",
+    "2026-01-26": "Republic Day",
+    "2026-03-04": "Holi",
+    "2026-03-20": "Eid al-Fitr",
+    "2026-04-03": "Good Friday",
+    "2026-04-14": "Ambedkar Jayanti",
 }
 FESTIVE_WINDOWS = [("2025-10-08", "2025-10-22"), ("2026-01-10", "2026-01-15")]
 
@@ -61,10 +75,10 @@ class SyntheticSpec:
     end: str = "2026-06-30"
     seed: int = 7
     nb_dispersion: float = 3.0
-    shrink_event_prob: float = 0.0006     # per series-day: unrecorded loss (theft / damage)
-    drift_prob: float = 0.0010            # per series-day: single unrecorded unit lost
-    receiving_error_prob: float = 0.007   # per delivery: recorded but not physically received
-    cycle_count_days: tuple = (25, 60)    # mean days between counts, per store
+    shrink_event_prob: float = 0.0006  # per series-day: unrecorded loss (theft / damage)
+    drift_prob: float = 0.0010  # per series-day: single unrecorded unit lost
+    receiving_error_prob: float = 0.007  # per delivery: recorded but not physically received
+    cycle_count_days: tuple = (25, 60)  # mean days between counts, per store
     misplaced_prob: float = 0.0008
     delist_fraction: float = 0.03
     closure_days_per_store: int = 3
@@ -89,8 +103,15 @@ def make_promotions(rng, products, stores, dates):
                 promo_stores = list(rng.choice(stores["store_id"], size=k, replace=False))
             end = min(day + length - 1, n_days - 1)
             for st in promo_stores:
-                rows.append({"sku_id": sku, "store_id": st, "start_date": dates[day].strftime("%Y-%m-%d"),
-                             "end_date": dates[end].strftime("%Y-%m-%d"), "discount_pct": discount})
+                rows.append(
+                    {
+                        "sku_id": sku,
+                        "store_id": st,
+                        "start_date": dates[day].strftime("%Y-%m-%d"),
+                        "end_date": dates[end].strftime("%Y-%m-%d"),
+                        "discount_pct": discount,
+                    }
+                )
             day += length + int(rng.integers(35, 110))
     return pd.DataFrame(rows)
 
@@ -137,7 +158,7 @@ def generate(spec: SyntheticSpec, out_dir: Path, verbose: bool = True) -> dict:
         s = store_pos[r.store_id] * P + sku_pos[r.sku_id]
         a = dates.get_loc(pd.Timestamp(r.start_date))
         b = dates.get_loc(pd.Timestamp(r.end_date))
-        promo_disc[s, a:b + 1] = r.discount_pct
+        promo_disc[s, a : b + 1] = r.discount_pct
     promo_mult = 1.0 + 4.0 * promo_disc
     # post-promotion dip (pantry loading)
     post = np.zeros_like(promo_disc)
@@ -153,9 +174,16 @@ def generate(spec: SyntheticSpec, out_dir: Path, verbose: bool = True) -> dict:
     lo_d, hi_d = int(0.45 * D), int(0.88 * D)
     for p in rng.choice(P, size=n_delist, replace=False):
         delist_day[p] = int(rng.integers(lo_d, hi_d))
-        events.append({"cause": "delisting", "store_id": "ALL", "sku_id": products.sku_id[p],
-                       "start_date": dates[delist_day[p]].strftime("%Y-%m-%d"), "end_date": spec.end,
-                       "is_phantom_cause": 0})
+        events.append(
+            {
+                "cause": "delisting",
+                "store_id": "ALL",
+                "sku_id": products.sku_id[p],
+                "start_date": dates[delist_day[p]].strftime("%Y-%m-%d"),
+                "end_date": spec.end,
+                "is_phantom_cause": 0,
+            }
+        )
     day_idx = np.arange(D)
     fade = np.clip(1.0 - (day_idx[None, :] - delist_day[:, None]) / 14.0, 0.03, 1.0)
     fade = np.where(day_idx[None, :] >= delist_day[:, None], fade, 1.0)
@@ -165,11 +193,17 @@ def generate(spec: SyntheticSpec, out_dir: Path, verbose: bool = True) -> dict:
     for j in range(St):
         for d in rng.choice(np.arange(30, D - 5), size=spec.closure_days_per_store, replace=False):
             length = int(rng.integers(1, 3))
-            closed[j, d:d + length] = True
-            events.append({"cause": "store_closure", "store_id": stores.store_id[j], "sku_id": "ALL",
-                           "start_date": dates[d].strftime("%Y-%m-%d"),
-                           "end_date": dates[min(d + length - 1, D - 1)].strftime("%Y-%m-%d"),
-                           "is_phantom_cause": 0})
+            closed[j, d : d + length] = True
+            events.append(
+                {
+                    "cause": "store_closure",
+                    "store_id": stores.store_id[j],
+                    "sku_id": "ALL",
+                    "start_date": dates[d].strftime("%Y-%m-%d"),
+                    "end_date": dates[min(d + length - 1, D - 1)].strftime("%Y-%m-%d"),
+                    "is_phantom_cause": 0,
+                }
+            )
 
     # ---- inventory policy ----
     rop = np.ceil(base * (spec.lead_time + 2) + 1.5 * np.sqrt(base * (spec.lead_time + 2))).astype(int) + 1
@@ -220,11 +254,16 @@ def generate(spec: SyntheticSpec, out_dir: Path, verbose: bool = True) -> dict:
             dur = rng.integers(3, 15, S)
             misplaced_until = np.where(new_mis, d + dur, misplaced_until)
             for s in np.flatnonzero(new_mis):
-                events.append({"cause": "misplaced", "store_id": stores.store_id[store_idx[s]],
-                               "sku_id": products.sku_id[sku_idx[s]],
-                               "start_date": dates[d].strftime("%Y-%m-%d"),
-                               "end_date": dates[min(d + dur[s] - 1, D - 1)].strftime("%Y-%m-%d"),
-                               "is_phantom_cause": 0})
+                events.append(
+                    {
+                        "cause": "misplaced",
+                        "store_id": stores.store_id[store_idx[s]],
+                        "sku_id": products.sku_id[sku_idx[s]],
+                        "start_date": dates[d].strftime("%Y-%m-%d"),
+                        "end_date": dates[min(d + dur[s] - 1, D - 1)].strftime("%Y-%m-%d"),
+                        "is_phantom_cause": 0,
+                    }
+                )
 
         # demand and sales
         mult = np.empty(S)
@@ -267,18 +306,34 @@ def generate(spec: SyntheticSpec, out_dir: Path, verbose: bool = True) -> dict:
     # ---- phantom episodes for the synthetic event log ----
     starts = phantom & ~np.concatenate([np.zeros((S, 1), bool), phantom[:, :-1]], axis=1)
     ends = phantom & ~np.concatenate([phantom[:, 1:], np.zeros((S, 1), bool)], axis=1)
-    for s, a in zip(*np.nonzero(starts)):
+    for s, a in zip(*np.nonzero(starts), strict=False):
         b = a + int(np.argmax(ends[s, a:]))
-        events.append({"cause": "phantom_episode", "store_id": stores.store_id[store_idx[s]],
-                       "sku_id": products.sku_id[sku_idx[s]], "start_date": dates[a].strftime("%Y-%m-%d"),
-                       "end_date": dates[b].strftime("%Y-%m-%d"), "is_phantom_cause": 1,
-                       "root_cause": start_cause.get((s, a), "unknown")})
+        events.append(
+            {
+                "cause": "phantom_episode",
+                "store_id": stores.store_id[store_idx[s]],
+                "sku_id": products.sku_id[sku_idx[s]],
+                "start_date": dates[a].strftime("%Y-%m-%d"),
+                "end_date": dates[b].strftime("%Y-%m-%d"),
+                "is_phantom_cause": 1,
+                "root_cause": start_cause.get((s, a), "unknown"),
+            }
+        )
 
     # ---- keep only SKUs each store actually carries ----
-    pair_ok = set(zip(stores["store_id"].to_numpy()[store_idx[ranged]], products["sku_id"].to_numpy()[sku_idx[ranged]]))
-    events = [e for e in events if e["store_id"] == "ALL" or e["sku_id"] == "ALL"
-              or (e["store_id"], e["sku_id"]) in pair_ok]
-    promos = promos[[(s, k) in pair_ok for s, k in zip(promos["store_id"], promos["sku_id"])]].reset_index(drop=True)
+    pair_ok = set(
+        zip(
+            stores["store_id"].to_numpy()[store_idx[ranged]],
+            products["sku_id"].to_numpy()[sku_idx[ranged]],
+            strict=False,
+        )
+    )
+    events = [
+        e for e in events if e["store_id"] == "ALL" or e["sku_id"] == "ALL" or (e["store_id"], e["sku_id"]) in pair_ok
+    ]
+    promos = promos[
+        [(s, k) in pair_ok for s, k in zip(promos["store_id"], promos["sku_id"], strict=False)]
+    ].reset_index(drop=True)
     sales, rec, phantom, starts = sales[ranged], rec[ranged], phantom[ranged], starts[ranged]
     store_idx, sku_idx = store_idx[ranged], sku_idx[ranged]
     S = int(ranged.sum())
@@ -290,12 +345,13 @@ def generate(spec: SyntheticSpec, out_dir: Path, verbose: bool = True) -> dict:
     long_date = np.tile(date_str, S)
     long_store = np.repeat(store_ids, D)
     long_sku = np.repeat(sku_ids, D)
-    sales_df = pd.DataFrame({"date": long_date, "store_id": long_store, "sku_id": long_sku,
-                             "units_sold": sales.ravel()})
-    inv_df = pd.DataFrame({"date": long_date, "store_id": long_store, "sku_id": long_sku,
-                           "on_hand_eod": rec.ravel()})
-    labels_df = pd.DataFrame({"date": long_date, "store_id": long_store, "sku_id": long_sku,
-                              "is_phantom": phantom.ravel().astype(np.int8)})
+    sales_df = pd.DataFrame(
+        {"date": long_date, "store_id": long_store, "sku_id": long_sku, "units_sold": sales.ravel()}
+    )
+    inv_df = pd.DataFrame({"date": long_date, "store_id": long_store, "sku_id": long_sku, "on_hand_eod": rec.ravel()})
+    labels_df = pd.DataFrame(
+        {"date": long_date, "store_id": long_store, "sku_id": long_sku, "is_phantom": phantom.ravel().astype(np.int8)}
+    )
     labels_df = labels_df[labels_df["is_phantom"] == 1].reset_index(drop=True)
 
     # ---- realistic data-quality issues (output only; simulation unaffected) ----
@@ -328,7 +384,7 @@ def generate(spec: SyntheticSpec, out_dir: Path, verbose: bool = True) -> dict:
 
     info = {
         "WARNING": "SYNTHETIC DATA generated for local development. Not real retail data. "
-                   "Scores computed on it are synthetic benchmarks, not official challenge results.",
+        "Scores computed on it are synthetic benchmarks, not official challenge results.",
         "generator": "src/synthetic.py",
         "spec": asdict(spec),
         "rows_sales_written": int(len(sales_out)),

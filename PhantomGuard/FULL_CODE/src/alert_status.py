@@ -3,9 +3,10 @@
 Does not assign tickets, merge duplicates, or change ranking / submission.
 Statuses are derived from the latest Physical Inspection audit for an alert key.
 """
+
 from __future__ import annotations
 
-from typing import Any, Mapping
+from typing import Any
 
 import pandas as pd
 
@@ -51,8 +52,11 @@ def derive_alert_status(
     if bool(int(flag)) if isinstance(flag, (int, float)) and not isinstance(flag, bool) else bool(flag):
         return STATUS_FOLLOW_UP
 
-    act = None if action_taken is None or (isinstance(action_taken, float) and pd.isna(action_taken)) \
+    act = (
+        None
+        if action_taken is None or (isinstance(action_taken, float) and pd.isna(action_taken))
         else str(action_taken).strip()
+    )
     if not act or act == INCOMPLETE_ACTION:
         return STATUS_INSPECTED
     return STATUS_CLOSED
@@ -70,8 +74,19 @@ def _truthy_follow_up(v) -> bool:
 def latest_audit_by_store_sku(audits: pd.DataFrame) -> pd.DataFrame:
     """One row per (store_id, sku_id) — latest by id (or created_at)."""
     if audits is None or len(audits) == 0:
-        return pd.DataFrame(columns=["store_id", "sku_id", "outcome", "follow_up_needed",
-                                     "action_taken", "inspector", "alert_date", "created_at", "id"])
+        return pd.DataFrame(
+            columns=[
+                "store_id",
+                "sku_id",
+                "outcome",
+                "follow_up_needed",
+                "action_taken",
+                "inspector",
+                "alert_date",
+                "created_at",
+                "id",
+            ]
+        )
     a = audits.copy()
     a["store_id"] = a["store_id"].astype(str)
     a["sku_id"] = a["sku_id"].astype(str)
@@ -96,18 +111,28 @@ def attach_queue_status(queue: pd.DataFrame, audits: pd.DataFrame, alert_date) -
     """Add status / inspector / audit fields for the Queue business date."""
     out = queue.copy()
     day_aud = latest_audit_for_alert_date(audits, alert_date)
-    cols = ["store_id", "sku_id", "outcome", "follow_up_needed", "action_taken", "inspector",
-            "alert_date", "created_at"]
+    cols = [
+        "store_id",
+        "sku_id",
+        "outcome",
+        "follow_up_needed",
+        "action_taken",
+        "inspector",
+        "alert_date",
+        "created_at",
+    ]
     have = [c for c in cols if c in day_aud.columns]
     if len(day_aud) and have:
-        merge = day_aud[have].rename(columns={
-            "outcome": "audit_outcome",
-            "follow_up_needed": "audit_follow_up",
-            "action_taken": "audit_action",
-            "inspector": "done_by",
-            "alert_date": "audit_alert_date",
-            "created_at": "audit_created_at",
-        })
+        merge = day_aud[have].rename(
+            columns={
+                "outcome": "audit_outcome",
+                "follow_up_needed": "audit_follow_up",
+                "action_taken": "audit_action",
+                "inspector": "done_by",
+                "alert_date": "audit_alert_date",
+                "created_at": "audit_created_at",
+            }
+        )
         out["store_id"] = out["store_id"].astype(str)
         out["sku_id"] = out["sku_id"].astype(str)
         out = out.merge(merge, on=["store_id", "sku_id"], how="left")
@@ -133,7 +158,9 @@ def status_matches_filter(status: str, selected: list[str] | tuple[str, ...] | N
     if status in selected:
         return True
     if STATUS_FILTER_ANY_DONE in selected and status in (
-        STATUS_INSPECTED, STATUS_FOLLOW_UP, STATUS_CLOSED,
+        STATUS_INSPECTED,
+        STATUS_FOLLOW_UP,
+        STATUS_CLOSED,
     ):
         return True
     return False
@@ -197,8 +224,7 @@ def recent_check(
         "status": derive_alert_status(row.get("outcome"), row.get("follow_up_needed"), row.get("action_taken")),
         "lookback_days": int(lookback_days),
         "label": (
-            f"Recently checked · {d.strftime('%d %b %Y')} · {row.get('outcome')}"
-            + (f" · by {who}" if who else "")
+            f"Recently checked · {d.strftime('%d %b %Y')} · {row.get('outcome')}" + (f" · by {who}" if who else "")
         ),
     }
 

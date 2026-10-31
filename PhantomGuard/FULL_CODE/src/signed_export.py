@@ -3,13 +3,15 @@
 Packages selected run artefacts with SHA-256 digests for audit/compliance.
 Does not re-score or rewrite submission contents.
 """
+
 from __future__ import annotations
 
 import hashlib
 import json
-from datetime import datetime, timezone
+from collections.abc import Iterable
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Iterable
+from typing import Any
 
 
 def sha256_file(path: Path, *, chunk: int = 1024 * 1024) -> str:
@@ -36,14 +38,16 @@ def build_manifest(
         if not path.exists() or not path.is_file():
             continue
         rel = str(path.relative_to(root)).replace("\\", "/") if path.is_relative_to(root) else str(path)
-        entries.append({
-            "path": rel,
-            "bytes": path.stat().st_size,
-            "sha256": sha256_file(path),
-        })
+        entries.append(
+            {
+                "path": rel,
+                "bytes": path.stat().st_size,
+                "sha256": sha256_file(path),
+            }
+        )
     entries.sort(key=lambda e: e["path"])
     manifest = {
-        "generated_at": datetime.now(timezone.utc).replace(microsecond=0).isoformat(),
+        "generated_at": datetime.now(UTC).replace(microsecond=0).isoformat(),
         "model_version": model_version,
         "file_count": len(entries),
         "files": entries,

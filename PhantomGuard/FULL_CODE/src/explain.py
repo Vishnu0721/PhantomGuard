@@ -1,22 +1,32 @@
 """Plain-language reason codes for each alert, computed from the same transparent features."""
+
 from __future__ import annotations
 
 import numpy as np
 import pandas as pd
 
 from .anomaly_detection import model_feature_names
-from .feature_engineering import MODEL_FEATURES
 
 FEATURE_LABELS = {
-    "zero_streak": "days without a sale", "log_surprise": "how unlikely the zero run is (log)",
-    "surprise": "how unlikely the zero run is", "expected_units_in_streak": "units expected during the streak",
-    "base_rate": "normal daily sales", "p_zero_today": "chance of a zero day", "on_hand": "recorded stock",
-    "days_of_cover": "days of cover", "stock_unchanged_days": "days recorded stock has not moved",
-    "days_since_receipt": "days since last delivery", "promo_days_in_streak": "promotion days with no sales",
-    "holiday_in_streak": "holiday days with no sales", "peer_ratio_7": "sales at other stores",
-    "store_zero_share": "store-wide zero sales", "trend_ratio": "recent demand trend",
-    "receipt_before_streak": "delivery just before sales stopped", "discount_pct": "discount",
-    "dow": "day of week", "velocity_code": "sales speed band",
+    "zero_streak": "days without a sale",
+    "log_surprise": "how unlikely the zero run is (log)",
+    "surprise": "how unlikely the zero run is",
+    "expected_units_in_streak": "units expected during the streak",
+    "base_rate": "normal daily sales",
+    "p_zero_today": "chance of a zero day",
+    "on_hand": "recorded stock",
+    "days_of_cover": "days of cover",
+    "stock_unchanged_days": "days recorded stock has not moved",
+    "days_since_receipt": "days since last delivery",
+    "promo_days_in_streak": "promotion days with no sales",
+    "holiday_in_streak": "holiday days with no sales",
+    "peer_ratio_7": "sales at other stores",
+    "store_zero_share": "store-wide zero sales",
+    "trend_ratio": "recent demand trend",
+    "receipt_before_streak": "delivery just before sales stopped",
+    "discount_pct": "discount",
+    "dow": "day of week",
+    "velocity_code": "sales speed band",
     "anomaly_ratio": "silence length × normal demand",
     "promo_pressure": "promo days × demand during silence",
     "missed_units_per_day": "expected units missed per silent day",
@@ -35,7 +45,7 @@ def chance_text(surprise: float) -> str:
     if p >= 0.01:
         return f"about {p:.0%}" if p >= 0.1 else f"about {p:.1%}"
     odds = 1 / p
-    digits = int(np.floor(np.log10(odds))) - 1           # keep two significant figures
+    digits = int(np.floor(np.log10(odds))) - 1  # keep two significant figures
     return f"about 1 in {int(round(odds, -digits)):,}"
 
 
@@ -43,26 +53,34 @@ def reasons_for_row(r: pd.Series) -> tuple[list[str], list[str]]:
     """Return (supporting reasons, caveats)."""
     why, caveats = [], []
     streak = int(r["zero_streak"])
-    why.append(f"ZERO_STREAK: no sales for {streak} day{'s' if streak != 1 else ''} while the system shows "
-               f"{int(r['on_hand'])} units in stock")
+    why.append(
+        f"ZERO_STREAK: no sales for {streak} day{'s' if streak != 1 else ''} while the system shows "
+        f"{int(r['on_hand'])} units in stock"
+    )
     exp_units = float(r["expected_units_in_streak"])
     if exp_units >= 1:
         chance = chance_text(float(r["surprise"]))
         units = f"{exp_units:,.0f}" if exp_units >= 20 else f"{exp_units:.1f}"
-        why.append(f"UNUSUAL_SILENCE: about {units} units would normally sell in this period; "
-                   f"chance of selling none is {chance}")
+        why.append(
+            f"UNUSUAL_SILENCE: about {units} units would normally sell in this period; "
+            f"chance of selling none is {chance}"
+        )
     peer = r.get("peer_ratio_7", np.nan)
     if pd.notna(peer):
         if peer >= 0.7:
             why.append(f"PEERS_SELLING: the same SKU sold at {peer:.0%} of its expected rate in other stores this week")
         elif peer < 0.4:
-            caveats.append(f"PEERS_ALSO_LOW: other stores also sold only {peer:.0%} of expected - possible "
-                           f"chain-wide supply, delisting or demand issue")
+            caveats.append(
+                f"PEERS_ALSO_LOW: other stores also sold only {peer:.0%} of expected - possible "
+                f"chain-wide supply, delisting or demand issue"
+            )
     if r.get("stock_unchanged_days", 0) >= 3:
         why.append(f"STOCK_FROZEN: recorded stock unchanged for {int(r['stock_unchanged_days'])} days")
     if bool(r.get("receipt_before_streak", False)):
-        why.append("DELIVERY_THEN_SILENCE: a delivery was recorded in the week before sales stopped "
-                   "(stock may not have reached the shelf)")
+        why.append(
+            "DELIVERY_THEN_SILENCE: a delivery was recorded in the week before sales stopped "
+            "(stock may not have reached the shelf)"
+        )
     if r.get("promo_days_in_streak", 0) > 0:
         why.append(f"PROMO_NO_SALES: {int(r['promo_days_in_streak'])} promotion day(s) with zero sales")
     if r.get("holiday_in_streak", 0) > 0:
@@ -100,7 +118,11 @@ def add_reason_codes(alerts: pd.DataFrame) -> pd.DataFrame:
 
 def model_drivers(model, X: pd.DataFrame, top: int = 3) -> list[str]:
     """Top feature contributions from LightGBM (SHAP-style pred_contrib). Empty if unsupported."""
-    feats = model_feature_names(model) if model is not None else list(MODEL_FEATURES)
+    if model is None:
+        return [""] * len(X)
+    if getattr(model, "_phantomguard_kind", "") == "pre70_booster" or type(model).__name__ == "Pre70BoosterModel":
+        return [""] * len(X)
+    feats = model_feature_names(model)
     missing = [c for c in feats if c not in X.columns]
     if missing:
         return [""] * len(X)
@@ -116,6 +138,10 @@ def model_drivers(model, X: pd.DataFrame, top: int = 3) -> list[str]:
     out = []
     for row in contrib:
         order = np.argsort(-np.abs(row))[:top]
-        out.append("; ".join(f"{FEATURE_LABELS.get(feats[i], feats[i])} "
-                             f"({'+' if row[i] > 0 else '-'}{abs(row[i]):.2f})" for i in order))
+        out.append(
+            "; ".join(
+                f"{FEATURE_LABELS.get(feats[i], feats[i])} ({'+' if row[i] > 0 else '-'}{abs(row[i]):.2f})"
+                for i in order
+            )
+        )
     return out

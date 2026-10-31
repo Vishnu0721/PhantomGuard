@@ -1,36 +1,32 @@
 {
-  "source": "official evaluate.py on data/raw/dev_truth.csv (public labels)",
+  "source": "official evaluate.py on data/raw/dev_truth.csv (pre-70 supervised promote)",
   "window": {
     "start": "2026-06-04",
     "end": "2026-09-02"
   },
   "baseline_dev_p20_approx": 0.4,
-  "primary_score": 0.433052,
+  "e0_dev_p20_approx": 0.433,
+  "primary_score": 0.786855,
   "ceiling_precision_at_20": 0.865596,
-  "primary_score_as_share_of_ceiling": 0.500293,
-  "row_recall": 0.442477,
-  "episode_recall": 0.253138,
-  "n_hits": 10246,
+  "primary_score_as_share_of_ceiling": 0.909033,
+  "row_recall": 0.803982,
+  "episode_recall": 0.672594,
+  "n_hits": 18617,
   "n_positive_rows_in_truth": 23156,
   "n_positive_episodes_in_truth": 2868,
-  "share_of_flags_on_delisted_decoys": 0.001228,
+  "share_of_flags_on_delisted_decoys": 0.000296,
   "n_store_days_scored": 1183,
   "n_store_days_missing": 2,
-  "list_priority": "enabled (soft early urgency / promo boost / slow demote)",
-  "leakage_protocol": "Early stopping and class-weight selection use injection labels on the validation split only. Public labels never mark validation rows.",
-  "note": "Committed snapshot after Phase 1\u20132 list_priority tune. Prefer runs/*/reports/official_score_dev.json after score_dev_window.py.",
   "shortlist_precision": {
-    "precision_at_5": 0.7305673158340389,
-    "precision_at_8": 0.6562235393734124,
-    "precision_at_20": 0.43573243014394575
+    "precision_at_5": 0.9862828111769686,
+    "precision_at_8": 0.9789373412362404,
+    "precision_at_20": 0.7881879762912785
   },
-  "experiment_id": "E0_baseline_pre_E1_retrain",
-  "e0_freeze": {
-    "stamp": "20261030T104017Z",
-    "manifest": "reports/e0_freeze/LATEST/e0_manifest.json",
-    "top8_csv": "reports/e0_freeze/LATEST/e0_top8_skus.csv",
-    "models_copy": "models/e0_freeze/20261030T104017Z",
-    "fp_analysis": "runs/official/reports/false_positive_analysis.csv",
-    "note": "Immutable. Feature packs gated off in real.yaml until controlled retrain."
-  }
+  "experiment_id": "pre70_official_promote",
+  "pre70_freeze": {
+    "stamp": "20261030T210403Z",
+    "manifest": "runs/official/reports/pre70_freeze/20261030T210403Z/manifest.json",
+    "models_copy": "models/pre70_freeze/20261030T210403Z"
+  },
+  "note": "Fallback snapshot synced to locked pre-70 official. Prefer live official_score_dev.json."
 }

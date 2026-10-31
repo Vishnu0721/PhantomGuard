@@ -1,4 +1,5 @@
 """Phase 4 ops metrics from audits."""
+
 from __future__ import annotations
 
 import pandas as pd
@@ -13,15 +14,35 @@ def test_empty_audits_honest():
 
 
 def test_confirmed_and_false_alarm_and_latency():
-    audits = pd.DataFrame([
-        {"id": 1, "alert_date": "2026-07-01", "store_id": "S1", "sku_id": "A",
-         "outcome": "Confirmed phantom - shelf empty", "created_at": "2026-07-02T10:00:00",
-         "possible_cause_code": None},
-        {"id": 2, "alert_date": "2026-07-01", "store_id": "S1", "sku_id": "B",
-         "outcome": "Item found on shelf (false alert)", "created_at": "2026-07-03T10:00:00"},
-        {"id": 3, "alert_date": "2026-07-01", "store_id": "S2", "sku_id": "C",
-         "outcome": "Could not inspect", "created_at": "2026-07-01T12:00:00"},
-    ])
+    audits = pd.DataFrame(
+        [
+            {
+                "id": 1,
+                "alert_date": "2026-07-01",
+                "store_id": "S1",
+                "sku_id": "A",
+                "outcome": "Confirmed phantom - shelf empty",
+                "created_at": "2026-07-02T10:00:00",
+                "possible_cause_code": None,
+            },
+            {
+                "id": 2,
+                "alert_date": "2026-07-01",
+                "store_id": "S1",
+                "sku_id": "B",
+                "outcome": "Item found on shelf (false alert)",
+                "created_at": "2026-07-03T10:00:00",
+            },
+            {
+                "id": 3,
+                "alert_date": "2026-07-01",
+                "store_id": "S2",
+                "sku_id": "C",
+                "outcome": "Could not inspect",
+                "created_at": "2026-07-01T12:00:00",
+            },
+        ]
+    )
     out = summarize_ops_value(audits)
     assert out["available"]
     assert out["confirmed"] == 1
@@ -32,14 +53,23 @@ def test_confirmed_and_false_alarm_and_latency():
 
 
 def test_hint_calibration_joins_alerts():
-    audits = pd.DataFrame([
-        {"id": 1, "alert_date": "2026-07-01", "store_id": "S1", "sku_id": "A",
-         "outcome": "Confirmed phantom - shelf empty", "created_at": "2026-07-02T10:00:00"},
-    ])
-    alerts = pd.DataFrame([
-        {"date": "2026-07-01", "store_id": "S1", "sku_id": "A",
-         "possible_cause_code": "receiving_error"},
-    ])
+    audits = pd.DataFrame(
+        [
+            {
+                "id": 1,
+                "alert_date": "2026-07-01",
+                "store_id": "S1",
+                "sku_id": "A",
+                "outcome": "Confirmed phantom - shelf empty",
+                "created_at": "2026-07-02T10:00:00",
+            },
+        ]
+    )
+    alerts = pd.DataFrame(
+        [
+            {"date": "2026-07-01", "store_id": "S1", "sku_id": "A", "possible_cause_code": "receiving_error"},
+        ]
+    )
     out = summarize_ops_value(audits, alerts=alerts)
     hint = out["hint_calibration"]
     assert hint["available"]

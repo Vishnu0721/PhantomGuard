@@ -1,8 +1,9 @@
 """Export top-K predictions in the evaluator format (columns configured in export.columns).
 
-    python scripts/export_predictions.py                         # test split, primary detector
-    python scripts/export_predictions.py --start 2026-04-01 --end 2026-06-30 --detector statistical
+python scripts/export_predictions.py                         # test split, primary detector
+python scripts/export_predictions.py --start 2026-04-01 --end 2026-06-30 --detector statistical
 """
+
 from __future__ import annotations
 
 import argparse
@@ -56,18 +57,33 @@ def main() -> None:
     if det == "hybrid" and "risk_supervised" in p.columns and "risk_statistical" in p.columns:
         p = apply_hybrid_weight(p, hybrid_w)
     fp_demote = (cfg.get("ranking") or {}).get("fp_demote")
-    alerts = rank_top_k(p, det, k, fill_short_lists=fill, list_priority_cfg=list_prio,
-                        list_strata_cfg=list_strata, fp_demote_cfg=fp_demote)
+    alerts = rank_top_k(
+        p,
+        det,
+        k,
+        fill_short_lists=fill,
+        list_priority_cfg=list_prio,
+        list_strata_cfg=list_strata,
+        fp_demote_cfg=fp_demote,
+    )
     alerts = ensure_k_per_store_day(
-        alerts, p, det, k, p["date"].unique(), p["store_id"].astype(str).unique(),
+        alerts,
+        p,
+        det,
+        k,
+        p["date"].unique(),
+        p["store_id"].astype(str).unique(),
     )
     alerts, gate = maybe_apply_protected_shortlist(alerts, cfg, root=ROOT)
     if gate is not None:
-        print(f"Protected shortlist applied (Top-{int((cfg.get('ranking') or {}).get('protected_shortlist', {}).get('protect_k', 8))} gate pass).")
+        print(
+            f"Protected shortlist applied (Top-{int((cfg.get('ranking') or {}).get('protected_shortlist', {}).get('protect_k', 8))} gate pass)."
+        )
     alerts = add_reason_codes(alerts)
     # WP1.1 — TalentAP-safe default: quarantine does NOT change submission rows.
     if bool((cfg.get("ranking") or {}).get("quarantine_affects_submission")):
         from src.quarantine import actionable_alerts, tag_alert_lanes
+
         alerts = actionable_alerts(tag_alert_lanes(alerts))
         print("NOTE: quarantine_affects_submission=true — quarantined rows excluded from export.")
     out = Path(args.out) if args.out else paths.root / cfg["export"]["path"]

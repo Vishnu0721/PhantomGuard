@@ -2,6 +2,7 @@
 
 Hidden evaluation labels are intentionally NOT loadable from here; see src/evaluation.py.
 """
+
 from __future__ import annotations
 
 from pathlib import Path
@@ -45,8 +46,7 @@ def clear_read_cache() -> None:
 
 
 def _apply_mapping(raw: pd.DataFrame, mapping: dict, required_canons: list[str], path: Path) -> pd.DataFrame:
-    missing = [canon for canon, src in mapping.items()
-               if src not in raw.columns and canon in required_canons]
+    missing = [canon for canon, src in mapping.items() if src not in raw.columns and canon in required_canons]
     if missing:
         raise DataFileError(f"{path.name}: missing required columns {missing} (config maps {mapping})")
     rename = {src: canon for canon, src in mapping.items() if src in raw.columns}
@@ -96,8 +96,9 @@ def _load_sales_inventory_from_panel(cfg: dict) -> tuple[pd.DataFrame, pd.DataFr
     mapping = {**sales_map, **inv_map, **panel_map}
     required = sorted(set(REQUIRED["sales"] + REQUIRED["inventory"]))
     mapped = _apply_mapping(raw, mapping, required, path)
-    sales_cols = [c for c in ("date", "store_id", "sku_id", "units_sold", "on_promo", "is_synthetic")
-                  if c in mapped.columns]
+    sales_cols = [
+        c for c in ("date", "store_id", "sku_id", "units_sold", "on_promo", "is_synthetic") if c in mapped.columns
+    ]
     inv_cols = [c for c in ("date", "store_id", "sku_id", "on_hand") if c in mapped.columns]
     sales = mapped[sales_cols].copy()
     inventory = mapped[inv_cols].copy()
@@ -125,8 +126,9 @@ def _normalize_discount_pct(series: pd.Series) -> pd.Series:
     return s
 
 
-def expand_official_promo_calendar(promos: pd.DataFrame, stores: pd.DataFrame | None,
-                                   products: pd.DataFrame | None) -> pd.DataFrame:
+def expand_official_promo_calendar(
+    promos: pd.DataFrame, stores: pd.DataFrame | None, products: pd.DataFrame | None
+) -> pd.DataFrame:
     """Expand TalentAP promotion_calendar rows to sku_id × store_id intervals."""
     cols = ["sku_id", "store_id", "start_date", "end_date", "discount_pct"]
     if promos is None or promos.empty:
@@ -144,18 +146,27 @@ def expand_official_promo_calendar(promos: pd.DataFrame, stores: pd.DataFrame | 
         if c in products.columns:
             products[c] = products[c].astype(str)
 
-    skus_by_cat = products.groupby("category", observed=True)["sku_id"].apply(list).to_dict() \
-        if "category" in products.columns else {}
-    skus_by_sub = products.groupby("subcategory", observed=True)["sku_id"].apply(list).to_dict() \
-        if "subcategory" in products.columns else {}
+    skus_by_cat = (
+        products.groupby("category", observed=True)["sku_id"].apply(list).to_dict()
+        if "category" in products.columns
+        else {}
+    )
+    skus_by_sub = (
+        products.groupby("subcategory", observed=True)["sku_id"].apply(list).to_dict()
+        if "subcategory" in products.columns
+        else {}
+    )
     all_skus = products["sku_id"].tolist()
     all_stores = stores["store_id"].tolist()
-    stores_by_format = stores.groupby("format", observed=True)["store_id"].apply(list).to_dict() \
-        if "format" in stores.columns else {}
-    stores_by_region = stores.groupby("region", observed=True)["store_id"].apply(list).to_dict() \
-        if "region" in stores.columns else {}
-    stores_by_state = stores.groupby("state", observed=True)["store_id"].apply(list).to_dict() \
-        if "state" in stores.columns else {}
+    stores_by_format = (
+        stores.groupby("format", observed=True)["store_id"].apply(list).to_dict() if "format" in stores.columns else {}
+    )
+    stores_by_region = (
+        stores.groupby("region", observed=True)["store_id"].apply(list).to_dict() if "region" in stores.columns else {}
+    )
+    stores_by_state = (
+        stores.groupby("state", observed=True)["store_id"].apply(list).to_dict() if "state" in stores.columns else {}
+    )
 
     rows: list[dict] = []
     for r in promos.itertuples(index=False):
@@ -190,17 +201,21 @@ def expand_official_promo_calendar(promos: pd.DataFrame, stores: pd.DataFrame | 
         disc = pd.to_numeric(getattr(r, "discount_pct", np.nan), errors="coerce")
         if pd.notna(disc) and float(disc) > 1.0:
             disc = float(disc) / 100.0
-        start = pd.Timestamp(getattr(r, "start_date"))
-        end = pd.Timestamp(getattr(r, "end_date"))
+        start = pd.Timestamp(r.start_date)
+        end = pd.Timestamp(r.end_date)
         if pd.isna(start) or pd.isna(end) or end < start:
             continue
         for sku in sku_ids:
             for store in store_ids:
-                rows.append({
-                    "sku_id": sku, "store_id": store,
-                    "start_date": start, "end_date": end,
-                    "discount_pct": float(disc) if pd.notna(disc) else np.nan,
-                })
+                rows.append(
+                    {
+                        "sku_id": sku,
+                        "store_id": store,
+                        "start_date": start,
+                        "end_date": end,
+                        "discount_pct": float(disc) if pd.notna(disc) else np.nan,
+                    }
+                )
 
     out = pd.DataFrame(rows, columns=cols)
     if len(out):
@@ -209,8 +224,9 @@ def expand_official_promo_calendar(promos: pd.DataFrame, stores: pd.DataFrame | 
     return out
 
 
-def _finalize_promotions(promos: pd.DataFrame | None, cfg: dict,
-                         stores: pd.DataFrame | None, products: pd.DataFrame | None) -> pd.DataFrame | None:
+def _finalize_promotions(
+    promos: pd.DataFrame | None, cfg: dict, stores: pd.DataFrame | None, products: pd.DataFrame | None
+) -> pd.DataFrame | None:
     if promos is None:
         return None
     spec = cfg["dataset"]["files"].get("promotions") or {}
@@ -246,13 +262,16 @@ def load_all(cfg: dict) -> dict[str, pd.DataFrame | None]:
         tables[key] = load_table(cfg, key)
 
     # Complete official panel already has on_promo; skip calendar→interval explosion (RAM).
-    if cfg["dataset"].get("complete_daily_panel") and "on_promo" in (tables["sales"].columns if tables["sales"] is not None else []):
+    if cfg["dataset"].get("complete_daily_panel") and "on_promo" in (
+        tables["sales"].columns if tables["sales"] is not None else []
+    ):
         tables["promotions"] = None
         log.info("Skipping promotion calendar expansion; using on_promo from the complete panel")
     else:
         tables["promotions"] = load_table(cfg, "promotions")
         tables["promotions"] = _finalize_promotions(
-            tables.get("promotions"), cfg, tables.get("stores"), tables.get("products"))
+            tables.get("promotions"), cfg, tables.get("stores"), tables.get("products")
+        )
 
     for name, df in tables.items():
         if name.startswith("_") or df is None:

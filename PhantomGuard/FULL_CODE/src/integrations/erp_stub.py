@@ -1,17 +1,39 @@
-"""ERP / replenishment adapter stub (WP2.2).
+"""ERP / replenishment adapter stub (WP2.2 + Phase 6 CSPI hooks).
 
 Logs what *would* be posted to an inventory system. Never mutates ERP or
 official prediction files. Replace with a real adapter later.
+
+Phase 6: supplier / DC / ASN lookups return empty until ERP is wired —
+CSPI must not invent those fields.
 """
+
 from __future__ import annotations
 
 import json
 import logging
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 log = logging.getLogger("phantomguard.erp_stub")
+
+
+def lookup_supply_chain_context(
+    *,
+    sku_id: str,
+    store_ids: list[str] | None = None,
+) -> dict[str, Any]:
+    """Phase 6 stub — real supplier/DC/batch joins land here later."""
+    return {
+        "sku_id": str(sku_id),
+        "store_ids": [str(s) for s in (store_ids or [])],
+        "supplier_id": None,
+        "distribution_centre": None,
+        "last_asn_batch": None,
+        "available": False,
+        "live": False,
+        "note": "ERP not connected — CSPI uses peer/promo/frozen hypotheses only.",
+    }
 
 
 def would_post_adjustment(
@@ -27,7 +49,7 @@ def would_post_adjustment(
     """Record a would-be ERP adjustment. Returns the payload for tests/UI."""
     payload = {
         "action": "POST /inventory/adjustments",
-        "at": datetime.now(timezone.utc).replace(microsecond=0).isoformat(),
+        "at": datetime.now(UTC).replace(microsecond=0).isoformat(),
         "proposal_id": int(proposal_id),
         "store_id": str(store_id),
         "sku_id": str(sku_id),

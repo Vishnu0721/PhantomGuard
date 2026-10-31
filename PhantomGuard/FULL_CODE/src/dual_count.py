@@ -4,11 +4,12 @@ Inspection audits stay append-only. High gap ₹ blocks case status `counted`
 until a *different* user records a second count or an authorized approver
 clears the gate. Theft is never auto-claimed.
 """
+
 from __future__ import annotations
 
 import sqlite3
 from contextlib import closing
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -52,7 +53,7 @@ class DualCountSelfApprovalError(PermissionError):
 
 
 def _utc_iso() -> str:
-    return datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+    return datetime.now(UTC).replace(microsecond=0).isoformat()
 
 
 def estimate_gap_rupees(on_hand, unit_price, units_found=None, corrected_on_hand=None) -> float | None:
@@ -107,9 +108,17 @@ class DualCountStore:
                 "gap_rupees, threshold_rupees, status, created_at, note) "
                 "VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
                 (
-                    case_id, str(alert_date)[:10], str(store_id), str(sku_id),
-                    int(first_audit_id), str(first_user_id), (first_user_name or "")[:120],
-                    float(gap_rupees), float(threshold_rupees), STATUS_PENDING, _utc_iso(),
+                    case_id,
+                    str(alert_date)[:10],
+                    str(store_id),
+                    str(sku_id),
+                    int(first_audit_id),
+                    str(first_user_id),
+                    (first_user_name or "")[:120],
+                    float(gap_rupees),
+                    float(threshold_rupees),
+                    STATUS_PENDING,
+                    _utc_iso(),
                     (note or "")[:500],
                 ),
             )
@@ -132,8 +141,7 @@ class DualCountStore:
                     return []
                 ph = ",".join("?" * len(store_ids))
                 rows = con.execute(
-                    f"SELECT * FROM dual_count_gates WHERE status=? AND store_id IN ({ph}) "
-                    "ORDER BY id DESC LIMIT ?",
+                    f"SELECT * FROM dual_count_gates WHERE status=? AND store_id IN ({ph}) ORDER BY id DESC LIMIT ?",
                     (STATUS_PENDING, *[str(s) for s in store_ids], int(limit)),
                 ).fetchall()
             else:
@@ -167,9 +175,13 @@ class DualCountStore:
                 "UPDATE dual_count_gates SET status=?, second_audit_id=?, second_user_id=?, "
                 "second_user_name=?, resolved_at=?, note=COALESCE(?, note) WHERE id=?",
                 (
-                    STATUS_DUAL_COUNTED, int(second_audit_id), str(second_user_id),
-                    (second_user_name or "")[:120], _utc_iso(),
-                    (note or "")[:500] or None, int(gate_id),
+                    STATUS_DUAL_COUNTED,
+                    int(second_audit_id),
+                    str(second_user_id),
+                    (second_user_name or "")[:120],
+                    _utc_iso(),
+                    (note or "")[:500] or None,
+                    int(gate_id),
                 ),
             )
             con.commit()
@@ -197,8 +209,12 @@ class DualCountStore:
                 "UPDATE dual_count_gates SET status=?, approver_user_id=?, approver_role=?, "
                 "resolved_at=?, note=COALESCE(?, note) WHERE id=?",
                 (
-                    STATUS_APPROVED, str(approver_user_id), str(approver_role),
-                    _utc_iso(), (note or "")[:500] or None, int(gate_id),
+                    STATUS_APPROVED,
+                    str(approver_user_id),
+                    str(approver_role),
+                    _utc_iso(),
+                    (note or "")[:500] or None,
+                    int(gate_id),
                 ),
             )
             con.commit()

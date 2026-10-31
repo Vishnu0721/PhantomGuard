@@ -1,4 +1,5 @@
 """Streamlit authorization helpers (Phase 0). Server-side checks — hiding nav is not enough."""
+
 from __future__ import annotations
 
 from typing import Any
@@ -6,13 +7,12 @@ from typing import Any
 import pandas as pd
 import streamlit as st
 
-from components.data import get_config, get_identity_store
+from components.data import get_identity_store
 from src.auth import (
     ADMIN,
-    LP_MANAGER,
     PAGE_PERMISSION,
+    PERM_EXPORT_AUDITS,
     PERM_RECORD_INSPECTION,
-    PERM_REVIEW_LOSS,
     ROLE_LABELS,
     STORE_MANAGER,
     has_permission,
@@ -60,8 +60,8 @@ def require_authentication(*, bootstrap_hint: str | None = None) -> dict[str, An
     # Landing first (WIOT-style). Sign in is top-right — not the first screen.
     if not st.session_state.get("pg_show_login"):
         mail = smtp_settings_from_env()
-        ready = bool(mail.get("smtp_ready") or mail.get("resend_api_key"))
-        if mail.get("needs_gmail_app_password"):
+        ready = bool(mail.get("noteify_api_key") or mail.get("smtp_ready") or mail.get("resend_api_key"))
+        if mail.get("needs_gmail_app_password") and not (mail.get("noteify_api_key") or mail.get("resend_api_key")):
             label = "Mail needs App Password"
         elif ready:
             label = "Mail ready"
@@ -118,12 +118,43 @@ def filter_stores_frame(df: pd.DataFrame, user: dict[str, Any] | None) -> pd.Dat
     return df[df["store_id"].astype(str).isin({str(s) for s in scope})].copy()
 
 
+def needs_store_assignment(user: dict[str, Any] | None) -> bool:
+    """True when the user is scoped to stores but has an empty allow-list (typical after self-reg)."""
+    if not user:
+        return False
+    scope = get_authorized_store_ids(user)
+    return isinstance(scope, list) and len(scope) == 0
+
+
+def render_no_store_access_gate(user: dict[str, Any] | None, *, page_title: str) -> None:
+    """Phase 4 — honest empty state for self-registered SM/LP with no stores yet.
+
+    Call after require_page / pipeline_ready. Stops the page when assignment is missing.
+    """
+    from components.ui import setup_page
+
+    if not needs_store_assignment(user):
+        return
+    setup_page(page_title)
+    st.warning(
+        "**No stores assigned to your account yet.**\n\n"
+        "Your email is verified, but an **Administrator** must assign store access "
+        "under **User Administration** before the queue, inspections, and store pages "
+        "show data. This is intentional — self-registration never grants all stores."
+    )
+    st.info(
+        f"Signed in as **{role_label(user)}** · `{user.get('email', '')}`. "
+        "Ask your admin to open User Administration → your account → Stores → Save."
+    )
+    st.stop()
+
+
 def can_record_inspection(user: dict[str, Any] | None) -> bool:
     return bool(user) and has_permission(user.get("role", ""), PERM_RECORD_INSPECTION)
 
 
-def can_review_loss(user: dict[str, Any] | None) -> bool:
-    return bool(user) and has_permission(user.get("role", ""), PERM_REVIEW_LOSS)
+def can_export_audits(user: dict[str, Any] | None) -> bool:
+    return bool(user) and has_permission(user.get("role", ""), PERM_EXPORT_AUDITS)
 
 
 def can_manage_users(user: dict[str, Any] | None) -> bool:
@@ -141,10 +172,14 @@ def sign_out() -> None:
     user = st.session_state.get("pg_user") or {}
     try:
         get_identity_store().logout(
-            sid, user_id=user.get("id"), role=user.get("role"),
+            sid,
+            user_id=user.get("id"),
+            role=user.get("role"),
         )
-    except Exception:
-        pass
+    except Exception as exc:
+        import logging
+
+        logging.getLogger(__name__).warning("logout cleanup failed: %s", exc)
     st.session_state.pop("pg_session_id", None)
     st.session_state.pop("pg_user", None)
     st.session_state.pop("pg_pin_ok", None)
@@ -153,8 +188,9 @@ def sign_out() -> None:
 def ensure_bootstrap_admin() -> str | None:
     """If auth DB empty and env admin credentials set, create first administrator.
 
-    No demo emails/passwords. Prefer `scripts/provision_admin.py` with a real work email.
-    Login is email OTP — the bootstrap password is only a one-time account seed hash.
+    Prefer Create account (first Admin + email OTP) or `scripts/provision_admin.py`.
+    Env bootstrap password is only a one-time seed hash — day-to-day login uses password
+    or optional Code OTP after the account exists.
     """
     store = get_identity_store()
     if store.count_users() > 0:
@@ -167,6 +203,7 @@ def ensure_bootstrap_admin() -> str | None:
         return "EMPTY_NEED_PROVISION"
     try:
         from src.auth import bootstrap_admin_if_empty
+
         bootstrap_admin_if_empty(store, email=email, password=password, display_name="Administrator")
         return None
     except Exception as exc:
@@ -175,9 +212,22 @@ def ensure_bootstrap_admin() -> str | None:
 
 # Re-exports for clarity
 __all__ = [
-    "ADMIN", "STORE_MANAGER", "LP_MANAGER",
-    "get_current_user", "require_authentication", "require_permission", "require_role",
-    "require_page", "get_authorized_store_ids", "require_store_access", "filter_stores_frame",
-    "can_record_inspection", "can_review_loss", "can_manage_users", "role_label", "sign_out",
+    "ADMIN",
+    "STORE_MANAGER",
+    "get_current_user",
+    "require_authentication",
+    "require_permission",
+    "require_role",
+    "require_page",
+    "get_authorized_store_ids",
+    "require_store_access",
+    "filter_stores_frame",
+    "needs_store_assignment",
+    "render_no_store_access_gate",
+    "can_record_inspection",
+    "can_export_audits",
+    "can_manage_users",
+    "role_label",
+    "sign_out",
     "ensure_bootstrap_admin",
 ]

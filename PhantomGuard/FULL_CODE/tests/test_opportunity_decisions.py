@@ -1,4 +1,5 @@
 """Phase D — soft Sales Opportunities decisions (SQLite, no Streamlit)."""
+
 from __future__ import annotations
 
 import pytest

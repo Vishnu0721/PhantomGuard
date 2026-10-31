@@ -7,6 +7,7 @@ unless `ranking.quarantine_affects_submission` is explicitly true.
 Tagging is vectorized — row-wise Python loops over ~250k alert rows made every
 Streamlit navigation take ~10s.
 """
+
 from __future__ import annotations
 
 from typing import Any
@@ -98,9 +99,7 @@ def _build_reasons_vectorized(
     # Masks per token (vectorized contains), then assemble reason strings once.
     token_masks = [pd.Series(blob_vals).str.contains(tok, regex=False, na=False).to_numpy() for tok in tokens]
     so_mask = (
-        _explicit_false_mask(frame["sales_observed"])
-        if "sales_observed" in frame.columns
-        else np.zeros(n, dtype=bool)
+        _explicit_false_mask(frame["sales_observed"]) if "sales_observed" in frame.columns else np.zeros(n, dtype=bool)
     )
     iv_mask = (
         _explicit_false_mask(frame["inventory_valid"])
@@ -118,7 +117,7 @@ def _build_reasons_vectorized(
         any_hit = any_hit | m
     reasons: list[str | None] = [None] * n
     for i in np.flatnonzero(any_hit):
-        hits: list[str] = [tok for tok, m in zip(tokens, token_masks) if m[i]]
+        hits: list[str] = [tok for tok, m in zip(tokens, token_masks, strict=False) if m[i]]
         if so_mask[i]:
             hits.append("SALES_NOT_OBSERVED")
         if iv_mask[i]:
@@ -138,21 +137,32 @@ def _frozen_peers_mask(
     n = len(frame)
     if n == 0 or not cfg.get("enabled"):
         return np.zeros(n, dtype=bool)
-    peer = pd.to_numeric(frame["peer_ratio_7"], errors="coerce").to_numpy(dtype=float) \
-        if "peer_ratio_7" in frame.columns else np.full(n, np.nan)
-    frozen = pd.to_numeric(frame["stock_unchanged_days"], errors="coerce").to_numpy(dtype=float) \
-        if "stock_unchanged_days" in frame.columns else np.full(n, np.nan)
-    streak = pd.to_numeric(frame["zero_streak"], errors="coerce").to_numpy(dtype=float) \
-        if "zero_streak" in frame.columns else np.full(n, np.nan)
+    peer = (
+        pd.to_numeric(frame["peer_ratio_7"], errors="coerce").to_numpy(dtype=float)
+        if "peer_ratio_7" in frame.columns
+        else np.full(n, np.nan)
+    )
+    frozen = (
+        pd.to_numeric(frame["stock_unchanged_days"], errors="coerce").to_numpy(dtype=float)
+        if "stock_unchanged_days" in frame.columns
+        else np.full(n, np.nan)
+    )
+    streak = (
+        pd.to_numeric(frame["zero_streak"], errors="coerce").to_numpy(dtype=float)
+        if "zero_streak" in frame.columns
+        else np.full(n, np.nan)
+    )
     hit = (
-        np.isfinite(peer) & (peer >= float(cfg.get("min_peer_ratio_7", 0.70)))
-        & np.isfinite(frozen) & (frozen >= float(cfg.get("min_stock_unchanged_days", 7)))
-        & np.isfinite(streak) & (streak >= float(cfg.get("min_zero_streak", 7)))
+        np.isfinite(peer)
+        & (peer >= float(cfg.get("min_peer_ratio_7", 0.70)))
+        & np.isfinite(frozen)
+        & (frozen >= float(cfg.get("min_stock_unchanged_days", 7)))
+        & np.isfinite(streak)
+        & (streak >= float(cfg.get("min_zero_streak", 7)))
     )
     if cfg.get("require_reason_codes") and "reason_codes" in frame.columns:
         codes = frame["reason_codes"].fillna("").astype(str).str.upper()
-        hit = hit & codes.str.contains("PEERS_SELLING", regex=False) \
-            & codes.str.contains("STOCK_FROZEN", regex=False)
+        hit = hit & codes.str.contains("PEERS_SELLING", regex=False) & codes.str.contains("STOCK_FROZEN", regex=False)
     return hit.to_numpy() if hasattr(hit, "to_numpy") else np.asarray(hit, dtype=bool)
 
 

@@ -1,4 +1,5 @@
 """Phase 5: ranking features, hybrid weight, optional LambdaRank — leakage-safe gates."""
+
 from __future__ import annotations
 
 import numpy as np
@@ -51,13 +52,15 @@ def test_hybrid_weight_blend_and_clip():
 
 
 def test_apply_hybrid_weight_recomputes_columns():
-    p = pd.DataFrame({
-        "candidate": [True, True, False],
-        "risk_statistical": [80.0, 40.0, np.nan],
-        "risk_supervised": [20.0, 60.0, np.nan],
-        "risk_hybrid": [50.0, 50.0, np.nan],
-        "score_hybrid": [50.0, 50.0, np.nan],
-    })
+    p = pd.DataFrame(
+        {
+            "candidate": [True, True, False],
+            "risk_statistical": [80.0, 40.0, np.nan],
+            "risk_supervised": [20.0, 60.0, np.nan],
+            "risk_hybrid": [50.0, 50.0, np.nan],
+            "score_hybrid": [50.0, 50.0, np.nan],
+        }
+    )
     out = apply_hybrid_weight(p, 0.25)
     # hybrid = 0.75*stat + 0.25*sup
     assert out.loc[0, "risk_hybrid"] == round(0.75 * 80 + 0.25 * 20, 1)
@@ -72,12 +75,14 @@ def test_resolve_hybrid_weight_priority():
 
 
 def test_injection_store_day_p_at_k_basic():
-    df = pd.DataFrame({
-        "date": pd.to_datetime(["2025-01-01"] * 4 + ["2025-01-01"] * 3),
-        "store_id": ["S1"] * 4 + ["S2"] * 3,
-        "score": [10, 9, 8, 1, 5, 4, 3],
-        "y": [1, 0, 0, 0, 0, 0, 0],  # S2 has no positives → excluded
-    })
+    df = pd.DataFrame(
+        {
+            "date": pd.to_datetime(["2025-01-01"] * 4 + ["2025-01-01"] * 3),
+            "store_id": ["S1"] * 4 + ["S2"] * 3,
+            "score": [10, 9, 8, 1, 5, 4, 3],
+            "y": [1, 0, 0, 0, 0, 0, 0],  # S2 has no positives → excluded
+        }
+    )
     # Top-2 of S1 includes the positive → 1/2
     p = injection_store_day_precision_at_k(df, df["score"].to_numpy(), df["y"].to_numpy(), k=2)
     assert abs(p - 0.5) < 1e-9
@@ -99,15 +104,19 @@ def test_train_supervised_selects_hybrid_weight_on_injection(tiny_cfg, tiny_pane
     assert info["status"] == "trained"
     assert "anomaly_ratio" in info["features"]
     assert info["hybrid_supervised_weight"] in (0.35, 0.45, 0.5, 0.55, 0.65)
-    assert "public" not in str(info["hybrid_weight_selection"]).lower() or "no public" in str(
-        info["hybrid_weight_selection"]).lower()
+    assert (
+        "public" not in str(info["hybrid_weight_selection"]).lower()
+        or "no public" in str(info["hybrid_weight_selection"]).lower()
+    )
     # Scoring with selected weight must produce hybrid column
     score_all(feats, model, hybrid_supervised_weight=info["hybrid_supervised_weight"])
     assert feats["risk_hybrid"].notna().any()
 
 
 def test_lambdarank_experiment_does_not_use_public_labels_and_may_reject(
-    tiny_cfg, tiny_panel, tiny_features,
+    tiny_cfg,
+    tiny_panel,
+    tiny_features,
 ):
     """Opt-in experiment: either skips/rejects or keeps — never reads hidden/public val labels."""
     _, state = tiny_features
@@ -135,10 +144,12 @@ def test_lambdarank_experiment_does_not_use_public_labels_and_may_reject(
 
 
 def test_early_sample_weights_only_on_injection_early_days():
-    df = pd.DataFrame({
-        "date": pd.to_datetime(["2025-01-01", "2025-01-02", "2025-01-03", "2025-01-04"]),
-        "inj_episode": [0, 0, 0, -1],
-    })
+    df = pd.DataFrame(
+        {
+            "date": pd.to_datetime(["2025-01-01", "2025-01-02", "2025-01-03", "2025-01-04"]),
+            "inj_episode": [0, 0, 0, -1],
+        }
+    )
     y = np.array([1, 1, 1, 0])
     cfg = {"training": {"early_label_weight": {"enabled": True, "max_day": 2, "weight": 3.0}}}
     day = injection_episode_day_index(df)
@@ -150,13 +161,15 @@ def test_early_sample_weights_only_on_injection_early_days():
 
 
 def test_graded_relevance_injection_only():
-    df = pd.DataFrame({
-        "date": pd.to_datetime(["2025-01-01", "2025-01-02", "2025-01-10", "2025-01-01"]),
-        "inj_episode": [0, 0, 0, -1],
-        "velocity_band": ["fast", "slow", "slow", "fast"],
-        "promo_days_in_streak": [1, 0, 0, 0],
-        "surprise": [2.5, 1.0, 1.0, 3.0],
-    })
+    df = pd.DataFrame(
+        {
+            "date": pd.to_datetime(["2025-01-01", "2025-01-02", "2025-01-10", "2025-01-01"]),
+            "inj_episode": [0, 0, 0, -1],
+            "velocity_band": ["fast", "slow", "slow", "fast"],
+            "promo_days_in_streak": [1, 0, 0, 0],
+            "surprise": [2.5, 1.0, 1.0, 3.0],
+        }
+    )
     y = np.array([1, 1, 1, 0])
     rel = graded_relevance_from_injection(df, y)
     assert rel[0] == 3  # early + fast/promo

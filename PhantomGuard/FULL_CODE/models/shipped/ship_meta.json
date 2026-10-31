@@ -1,23 +1,14 @@
 {
-  "shipped_at": "2026-10-30T15:19:40",
-  "source_model_version": "pg-20261030-151937",
-  "primary_detector": "hybrid",
-  "demand_choice": "statistical",
+  "shipped_at": "2026-10-31T02:25:10",
+  "source_model_version": "pg-pre70-20261031-022452",
+  "primary_detector": "supervised",
+  "demand_choice": "lightgbm",
   "supervised_status": "trained",
-  "hybrid_supervised_weight": 0.5,
-  "supervised_kind": "lightgbm",
-  "phase5": {
-    "ranking_features": [
-      "anomaly_ratio",
-      "promo_pressure",
-      "missed_units_per_day"
-    ],
-    "objective_requested": "binary",
-    "early_label_weight": {
-      "enabled": false
-    },
-    "objective_effective": "binary"
-  },
-  "config": "C:\\Users\\bv793\\AppData\\Local\\Temp\\pytest-of-vishnu_07\\pytest-21\\pg0\\tiny.yaml",
-  "lightgbm_note": "Trained with deterministic=True and force_col_wise=True; pin lightgbm in requirements.txt."
+  "supervised_kind": "pre70_booster",
+  "hybrid_supervised_weight": 0.85,
+  "pre70": true,
+  "pre70_promoted": true,
+  "lightgbm_note": "LightGBM text + JSON; weights restored via fetch_shipped_models.py",
+  "leakage_note": "Public-dev labels unused for validation selection; pre70 pack booster scores via schema join.",
+  "artifact_format": "lightgbm_txt_json"
 }

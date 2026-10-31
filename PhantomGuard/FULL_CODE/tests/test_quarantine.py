@@ -1,4 +1,5 @@
 """WP1.1 quarantine lane tests."""
+
 from __future__ import annotations
 
 import pandas as pd
@@ -13,11 +14,13 @@ from src.quarantine import (
 
 
 def test_tags_peers_and_store_wide_as_quarantine():
-    df = pd.DataFrame([
-        {"store_id": "S1", "sku_id": "A", "caveats": "PEERS_ALSO_LOW: quiet peers", "reasons": "ZERO_STREAK"},
-        {"store_id": "S1", "sku_id": "B", "caveats": "", "reasons": "ZERO_STREAK: 5 days"},
-        {"store_id": "S1", "sku_id": "C", "caveats": "STORE_WIDE_ZEROS: 80%", "reasons": ""},
-    ])
+    df = pd.DataFrame(
+        [
+            {"store_id": "S1", "sku_id": "A", "caveats": "PEERS_ALSO_LOW: quiet peers", "reasons": "ZERO_STREAK"},
+            {"store_id": "S1", "sku_id": "B", "caveats": "", "reasons": "ZERO_STREAK: 5 days"},
+            {"store_id": "S1", "sku_id": "C", "caveats": "STORE_WIDE_ZEROS: 80%", "reasons": ""},
+        ]
+    )
     out = tag_alert_lanes(df)
     assert out.loc[0, "lane"] == LANE_QUARANTINE
     assert out.loc[1, "lane"] == LANE_ACTIONABLE

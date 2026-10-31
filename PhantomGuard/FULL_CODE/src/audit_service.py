@@ -3,6 +3,7 @@
 Audit records are stored for review and future CONTROLLED retraining only. Nothing here retrains a
 model automatically.
 """
+
 from __future__ import annotations
 
 import math
@@ -63,6 +64,7 @@ def confirmed_gap_rupees(on_hand, unit_price, units_found=None, corrected_on_han
         return None
     return max(stock - counted, 0.0) * price
 
+
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS audits (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -116,12 +118,26 @@ class AuditStore:
         if "inspector_user_id" not in cols:
             con.execute("ALTER TABLE audits ADD COLUMN inspector_user_id TEXT")
 
-    def record(self, *, alert_date: str, store_id: str, sku_id: str, outcome: str, alert_rank: int | None = None,
-               risk_score: float | None = None, detector: str | None = None, model_version: str | None = None,
-               units_found: int | None = None, corrected_on_hand: int | None = None, inspector: str | None = None,
-               notes: str | None = None, is_synthetic: bool = False,
-               action_taken: str | None = None, follow_up_needed: bool = False,
-               inspector_user_id: str | None = None) -> int:
+    def record(
+        self,
+        *,
+        alert_date: str,
+        store_id: str,
+        sku_id: str,
+        outcome: str,
+        alert_rank: int | None = None,
+        risk_score: float | None = None,
+        detector: str | None = None,
+        model_version: str | None = None,
+        units_found: int | None = None,
+        corrected_on_hand: int | None = None,
+        inspector: str | None = None,
+        notes: str | None = None,
+        is_synthetic: bool = False,
+        action_taken: str | None = None,
+        follow_up_needed: bool = False,
+        inspector_user_id: str | None = None,
+    ) -> int:
         if outcome not in OUTCOMES:
             raise ValueError(f"Unknown outcome '{outcome}'. Allowed: {OUTCOMES}")
         if action_taken is not None and action_taken not in ACTIONS:
@@ -131,7 +147,7 @@ class AuditStore:
         if corrected_on_hand is not None and corrected_on_hand < 0:
             raise ValueError("corrected_on_hand cannot be negative")
         # WP1.3 — attributed writes only (no anonymous shelf counts).
-        uid = (str(inspector_user_id).strip() if inspector_user_id else "")
+        uid = str(inspector_user_id).strip() if inspector_user_id else ""
         who = (inspector or "").strip()
         if not uid:
             raise PermissionError("inspector_user_id is required — sign in before recording an inspection.")
@@ -143,10 +159,26 @@ class AuditStore:
                 "model_version, outcome, units_found, corrected_on_hand, inspector, notes, is_synthetic, "
                 "action_taken, follow_up_needed, inspector_user_id) "
                 "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-                (datetime.now().isoformat(timespec="seconds"), str(alert_date)[:10], str(store_id), str(sku_id),
-                 alert_rank, risk_score, detector, model_version, outcome, units_found, corrected_on_hand,
-                 who[:80], (notes or "").strip()[:1000] or None, int(bool(is_synthetic)),
-                 action_taken, int(bool(follow_up_needed)), uid))
+                (
+                    datetime.now().isoformat(timespec="seconds"),
+                    str(alert_date)[:10],
+                    str(store_id),
+                    str(sku_id),
+                    alert_rank,
+                    risk_score,
+                    detector,
+                    model_version,
+                    outcome,
+                    units_found,
+                    corrected_on_hand,
+                    who[:80],
+                    (notes or "").strip()[:1000] or None,
+                    int(bool(is_synthetic)),
+                    action_taken,
+                    int(bool(follow_up_needed)),
+                    uid,
+                ),
+            )
             con.commit()
             return int(cur.lastrowid)
 
@@ -165,7 +197,11 @@ class AuditStore:
         inspected = df[df["outcome"] != "Could not inspect"] if len(df) else df
         n = len(inspected)
         confirmed = int(inspected["outcome"].isin(CONFIRMED).sum()) if n else 0
-        follow = int(df["follow_up_needed"].fillna(0).astype(int).sum()) if len(df) and "follow_up_needed" in df.columns else 0
+        follow = (
+            int(df["follow_up_needed"].fillna(0).astype(int).sum())
+            if len(df) and "follow_up_needed" in df.columns
+            else 0
+        )
         return {
             "audits": int(len(df)),
             "inspected": int(n),

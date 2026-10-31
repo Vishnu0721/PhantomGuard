@@ -3,9 +3,11 @@
 All outputs are derived from fields the pipeline already produces (reasons, caveats,
 possible_cause_code, list_tier, rank/risk). Nothing here invents stock, labels, or savings.
 """
+
 from __future__ import annotations
 
-from typing import Any, Mapping
+from collections.abc import Mapping
+from typing import Any
 
 import pandas as pd
 
@@ -223,13 +225,11 @@ def overview_why_bullets(row, snap: Mapping[str, Any] | None = None) -> list[str
             p = float(peer)
             if p >= 0.7:
                 bullets.append(
-                    f"Peer stores sold this SKU at about {p:.0%} of expected this week "
-                    f"(local shelf issue more likely)."
+                    f"Peer stores sold this SKU at about {p:.0%} of expected this week (local shelf issue more likely)."
                 )
             elif p < 0.4:
                 bullets.append(
-                    f"Peers are also quiet (~{p:.0%} of expected) — possible chain-wide supply "
-                    f"or demand fade."
+                    f"Peers are also quiet (~{p:.0%} of expected) — possible chain-wide supply or demand fade."
                 )
     except (TypeError, ValueError):
         pass
@@ -275,8 +275,10 @@ def today_management_action(today: pd.DataFrame, store_names: dict[str, str] | N
     top_sid = str(by_store.index[0])
     top_n = int(by_store.iloc[0])
     top_name = names.get(top_sid, top_sid).split(" · ")[0].split(",")[0]
-    cause_col = "possible_cause_label" if "possible_cause_label" in today.columns else (
-        "possible_cause_code" if "possible_cause_code" in today.columns else None
+    cause_col = (
+        "possible_cause_label"
+        if "possible_cause_label" in today.columns
+        else ("possible_cause_code" if "possible_cause_code" in today.columns else None)
     )
     cause_bit = ""
     if cause_col:

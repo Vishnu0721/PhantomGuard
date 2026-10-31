@@ -6,6 +6,7 @@ assumptions (config section `revenue`), not measured or recovered revenue.
 * inspection_cost       = inspection minutes / 60 x staff cost per hour
 Incidents are de-duplicated by (store, sku, streak start) so a multi-day alert is counted once.
 """
+
 from __future__ import annotations
 
 import numpy as np
@@ -44,8 +45,9 @@ def summarize(alerts: pd.DataFrame, cfg: dict) -> dict:
         "estimated_recoverable_next_horizon": float(inc["recoverable_next_h"].sum()) if len(inc) else 0.0,
         "inspection_cost_total": float(n_alerts * rc["inspection_minutes"] / 60.0 * rc["staff_cost_per_hour"]),
         "inspection_hours": float(n_alerts * rc["inspection_minutes"] / 60.0),
-        "assumptions": {k: rc[k] for k in ("forward_horizon_days", "recovery_rate", "inspection_minutes",
-                                           "staff_cost_per_hour")},
+        "assumptions": {
+            k: rc[k] for k in ("forward_horizon_days", "recovery_rate", "inspection_minutes", "staff_cost_per_hour")
+        },
         "note": (
             "Estimates from expected demand and stated assumptions applied to ALL alerts "
             "(not confirmed hits). Recovery rate and horizon are invented operational assumptions; "
@@ -86,9 +88,11 @@ def summarize_verified_impact(audits: pd.DataFrame, alerts: pd.DataFrame) -> dic
     need = {"store_id", "sku_id", "on_hand", "unit_price"}
     if alerts is None or len(alerts) == 0 or not need.issubset(set(alerts.columns)):
         return {**empty, "reason": "Alerts lack on_hand/unit_price needed to price counted gaps."}
-    price_map = (alerts[["store_id", "sku_id", "on_hand", "unit_price", "product_name"]]
-                 if "product_name" in alerts.columns
-                 else alerts[["store_id", "sku_id", "on_hand", "unit_price"]].assign(product_name=""))
+    price_map = (
+        alerts[["store_id", "sku_id", "on_hand", "unit_price", "product_name"]]
+        if "product_name" in alerts.columns
+        else alerts[["store_id", "sku_id", "on_hand", "unit_price"]].assign(product_name="")
+    )
     price_map = price_map.copy()
     price_map["store_id"] = price_map["store_id"].astype(str)
     price_map["sku_id"] = price_map["sku_id"].astype(str)
@@ -105,16 +109,18 @@ def summarize_verified_impact(audits: pd.DataFrame, alerts: pd.DataFrame) -> dic
         )
         if gap is None:
             continue
-        rows.append({
-            "alert_date": getattr(r, "alert_date", ""),
-            "store_id": r.store_id,
-            "sku_id": r.sku_id,
-            "product_name": getattr(r, "product_name", ""),
-            "outcome": getattr(r, "outcome", ""),
-            "action_taken": getattr(r, "action_taken", None),
-            "follow_up_needed": int(getattr(r, "follow_up_needed", 0) or 0),
-            "confirmed_gap": float(gap),
-        })
+        rows.append(
+            {
+                "alert_date": getattr(r, "alert_date", ""),
+                "store_id": r.store_id,
+                "sku_id": r.sku_id,
+                "product_name": getattr(r, "product_name", ""),
+                "outcome": getattr(r, "outcome", ""),
+                "action_taken": getattr(r, "action_taken", None),
+                "follow_up_needed": int(getattr(r, "follow_up_needed", 0) or 0),
+                "confirmed_gap": float(gap),
+            }
+        )
     if not rows:
         return {
             **empty,
@@ -122,7 +128,8 @@ def summarize_verified_impact(audits: pd.DataFrame, alerts: pd.DataFrame) -> dic
             "n_audits": int(len(a)),
             "n_confirmed_outcome": int(a["outcome"].isin(CONFIRMED).sum()) if "outcome" in a.columns else 0,
             "follow_up_needed": int(pd.to_numeric(a.get("follow_up_needed"), errors="coerce").fillna(0).sum())
-            if "follow_up_needed" in a.columns else 0,
+            if "follow_up_needed" in a.columns
+            else 0,
             "reason": "Inspections exist, but none have a shelf/corrected count to price a gap.",
         }
     frame = pd.DataFrame(rows)

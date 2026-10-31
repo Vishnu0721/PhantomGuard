@@ -15,7 +15,7 @@ node_modules/
 .DS_Store
 Thumbs.db
 
-# Pack data, models, local DBs, pipeline runs (never commit)
+# Pack data, local DBs, pipeline runs (never commit)
 FULL_CODE/data/raw/*
 !FULL_CODE/data/raw/.gitkeep
 FULL_CODE/data/processed/*
@@ -24,11 +24,6 @@ FULL_CODE/data/synthetic/*
 !FULL_CODE/data/synthetic/.gitkeep
 FULL_CODE/data/app/*
 !FULL_CODE/data/app/.gitkeep
-FULL_CODE/models/*
-!FULL_CODE/models/.gitkeep
-# Small trained artifacts for jury inference-only reruns (not the pack's downloaded models).
-!FULL_CODE/models/shipped/
-!FULL_CODE/models/shipped/**
 FULL_CODE/outputs/*
 !FULL_CODE/outputs/.gitkeep
 FULL_CODE/runs/
@@ -36,6 +31,26 @@ FULL_CODE/data/synthetic_*/
 *.db
 *.sqlite
 *.sqlite3
+
+# Models: keep folder + small JSON/README; never commit weights / pickle
+FULL_CODE/models/*
+!FULL_CODE/models/.gitkeep
+!FULL_CODE/models/shipped/
+!FULL_CODE/models/shipped/.gitkeep
+!FULL_CODE/models/shipped/README.md
+!FULL_CODE/models/shipped/ship_meta.json
+!FULL_CODE/models/shipped/demand_state.json
+!FULL_CODE/models/shipped/pre70/
+!FULL_CODE/models/shipped/pre70/PhantomGuard_Feature_Schema.json
+FULL_CODE/models/shipped/**/*.pkl
+FULL_CODE/models/shipped/**/*.pickle
+FULL_CODE/models/shipped/demand_lgbm.txt
+FULL_CODE/models/shipped/pre70/PhantomGuard_Model.txt
+FULL_CODE/models/shipped/supervised_meta.json
+
+# Large / local reports
+FULL_CODE/reports/
+reports/
 
 # Build / junk
 dist/

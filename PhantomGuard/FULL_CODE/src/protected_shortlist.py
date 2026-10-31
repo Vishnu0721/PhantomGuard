@@ -4,6 +4,7 @@ Within each store-day:
   ranks 1..protect_k  → frozen from baseline (membership + order)
   ranks protect_k+1..k → best remaining candidates from `new_ranked` excluding protected SKUs
 """
+
 from __future__ import annotations
 
 from pathlib import Path
@@ -31,8 +32,7 @@ def maybe_apply_protected_shortlist(
         csv_path = Path(root) / csv_path
     if not csv_path.exists():
         raise FileNotFoundError(
-            f"protected_shortlist enabled but baseline missing: {csv_path}. "
-            "Run scripts/freeze_e0_snapshot.py first."
+            f"protected_shortlist enabled but baseline missing: {csv_path}. Run scripts/freeze_e0_snapshot.py first."
         )
     base = pd.read_csv(csv_path)
     merged = merge_protected_shortlist(base, alerts, k=k, protect_k=protect_k)
@@ -64,7 +64,7 @@ def merge_protected_shortlist(
     b = b[b["rank"].notna() & (b["rank"] <= protect_k)]
     # Prefer new list's columns; head rows taken from baseline join onto new attrs when possible
     rows: list[pd.DataFrame] = []
-    keys = set(zip(b["date"], b["store_id"])) | set(zip(n["date"], n["store_id"]))
+    keys = set(zip(b["date"], b["store_id"], strict=False)) | set(zip(n["date"], n["store_id"], strict=False))
     for date, store in sorted(keys, key=lambda x: (str(x[0]), x[1])):
         head = b[(b["date"] == date) & (b["store_id"] == store)].sort_values("rank")
         protected = set(head["sku_id"].tolist())

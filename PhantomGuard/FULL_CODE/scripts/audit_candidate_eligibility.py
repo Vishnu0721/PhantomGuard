@@ -1,7 +1,8 @@
 """Phase 3A — How many public-dev truth positives sit outside Top-20 / outside candidates?
 
-  py -3.11 scripts/audit_candidate_eligibility.py --config configs/real.yaml
+py -3.11 scripts/audit_candidate_eligibility.py --config configs/real.yaml
 """
+
 from __future__ import annotations
 
 import argparse
@@ -50,21 +51,23 @@ def main() -> int:
         alerts["sku_id"] = alerts["sku_id"].astype(str)
         alerts = alerts[(alerts["date"] >= start) & (alerts["date"] <= end)]
 
-    tkey = set(zip(truth["date"], truth["store_id"], truth["sku_id"]))
+    tkey = set(zip(truth["date"], truth["store_id"], truth["sku_id"], strict=False))
     p = panel.merge(
         truth[["date", "store_id", "sku_id"]].assign(is_truth=1),
         on=["date", "store_id", "sku_id"],
         how="right",
     )
     n_truth = len(truth)
-    in_panel = int(p["date"].notna().sum()) if "candidate" in p.columns else 0
+    int(p["date"].notna().sum()) if "candidate" in p.columns else 0
     # right merge keeps truth rows; candidate may be NaN if missing from panel
     if "candidate" not in panel.columns:
         print("scored_panel missing candidate", file=sys.stderr)
         return 2
     joined = truth.merge(
-        panel[["date", "store_id", "sku_id", "candidate", "eligible"] +
-              [c for c in panel.columns if c.startswith("score_") or c.startswith("risk_")][:4]],
+        panel[
+            ["date", "store_id", "sku_id", "candidate", "eligible"]
+            + [c for c in panel.columns if c.startswith("score_") or c.startswith("risk_")][:4]
+        ],
         on=["date", "store_id", "sku_id"],
         how="left",
         suffixes=("", "_p"),
@@ -74,18 +77,19 @@ def main() -> int:
     n_eligible = int(joined["eligible"].fillna(False).astype(bool).sum()) if "eligible" in joined.columns else None
 
     in_top20 = 0
-    in_21_40 = 0
     if alerts is not None and "rank" in alerts.columns:
         a = alerts.copy()
-        a["_k"] = list(zip(a["date"], a["store_id"], a["sku_id"]))
+        a["_k"] = list(zip(a["date"], a["store_id"], a["sku_id"], strict=False))
         top20 = set(a.loc[a["rank"] <= 20, "_k"])
-        band = set(a.loc[(a["rank"] > 20) & (a["rank"] <= 40), "_k"])
+        set(a.loc[(a["rank"] > 20) & (a["rank"] <= 40), "_k"])
         # ranks only exist for alerted rows; rebuild from panel ranking approx via alerts file only
         in_top20 = sum(1 for k in tkey if k in top20)
         # For 21-40 we need a deeper list — use scored panel hybrid score rank if available
     # Rank all candidates per store-day by risk_hybrid / score_hybrid
-    score_col = "risk_hybrid" if "risk_hybrid" in panel.columns else (
-        "score_hybrid" if "score_hybrid" in panel.columns else None
+    score_col = (
+        "risk_hybrid"
+        if "risk_hybrid" in panel.columns
+        else ("score_hybrid" if "score_hybrid" in panel.columns else None)
     )
     deeper = {"in_top20": in_top20, "in_21_40": None, "in_41_100": None, "beyond_100_or_uncand": None}
     if score_col:

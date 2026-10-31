@@ -4,6 +4,7 @@ Does not train. Scripts apply a recipe to a config dict, then the operator runs
 `run_pipeline.py` + `score_dev_window.py` once per kept candidate.
 Selection metric: injection store-day P@K (never public-dev alone).
 """
+
 from __future__ import annotations
 
 import copy
@@ -51,30 +52,52 @@ def e2_early_objective_recipes() -> list[dict[str, Any]]:
 
 def phase5_class_weight_recipes() -> list[dict[str, Any]]:
     """Shortlist plan Phase 5 — scale_pos_weight grid (select on injection P@K + public P@20)."""
-    return [
-        {"id": f"CW_{w}", "training": {"class_weight": w}}
-        for w in (1, 2, 4, 8, 16, "balanced")
-    ]
+    return [{"id": f"CW_{w}", "training": {"class_weight": w}} for w in (1, 2, 4, 8, 16, "balanced")]
 
 
 def feature_pack_recipes() -> list[dict[str, Any]]:
     """Shortlist plan Phase 3–4 — enable packs one group at a time (after E0 freeze)."""
     return [
-        {"id": "FP_E1_rolling_only", "features": {
-            "inventory_pack": False, "demand_pack": False, "peer_pack": False,
-        }},
-        {"id": "FP_inventory", "features": {
-            "inventory_pack": True, "demand_pack": False, "peer_pack": False,
-        }},
-        {"id": "FP_demand", "features": {
-            "inventory_pack": False, "demand_pack": True, "peer_pack": False,
-        }},
-        {"id": "FP_peer", "features": {
-            "inventory_pack": False, "demand_pack": False, "peer_pack": True,
-        }},
-        {"id": "FP_combined", "features": {
-            "inventory_pack": True, "demand_pack": True, "peer_pack": True,
-        }},
+        {
+            "id": "FP_E1_rolling_only",
+            "features": {
+                "inventory_pack": False,
+                "demand_pack": False,
+                "peer_pack": False,
+            },
+        },
+        {
+            "id": "FP_inventory",
+            "features": {
+                "inventory_pack": True,
+                "demand_pack": False,
+                "peer_pack": False,
+            },
+        },
+        {
+            "id": "FP_demand",
+            "features": {
+                "inventory_pack": False,
+                "demand_pack": True,
+                "peer_pack": False,
+            },
+        },
+        {
+            "id": "FP_peer",
+            "features": {
+                "inventory_pack": False,
+                "demand_pack": False,
+                "peer_pack": True,
+            },
+        },
+        {
+            "id": "FP_combined",
+            "features": {
+                "inventory_pack": True,
+                "demand_pack": True,
+                "peer_pack": True,
+            },
+        },
     ]
 
 
@@ -82,10 +105,16 @@ def e5_algo_bakeoff_recipes() -> list[dict[str, Any]]:
     """Placeholder recipes — backends require optional deps; default stays lightgbm."""
     return [
         {"id": "E5_lightgbm", "training": {"classifier_backend": "lightgbm"}},
-        {"id": "E5_xgboost", "training": {"classifier_backend": "xgboost"},
-         "note": "Requires xgboost installed; skip if ImportError."},
-        {"id": "E5_catboost", "training": {"classifier_backend": "catboost"},
-         "note": "Requires catboost installed; skip if ImportError."},
+        {
+            "id": "E5_xgboost",
+            "training": {"classifier_backend": "xgboost"},
+            "note": "Requires xgboost installed; skip if ImportError.",
+        },
+        {
+            "id": "E5_catboost",
+            "training": {"classifier_backend": "catboost"},
+            "note": "Requires catboost installed; skip if ImportError.",
+        },
     ]
 
 

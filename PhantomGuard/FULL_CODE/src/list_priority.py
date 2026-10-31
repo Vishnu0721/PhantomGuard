@@ -7,9 +7,11 @@ Soft multipliers on detector scores before Top-K selection:
 Does not train models, invent labels, or treat missing sales as zero.
 Disabled unless ranking.list_priority.enabled is true.
 """
+
 from __future__ import annotations
 
-from typing import Any, Mapping
+from collections.abc import Mapping
+from typing import Any
 
 import numpy as np
 import pandas as pd
@@ -57,16 +59,31 @@ def priority_multipliers(df: pd.DataFrame, list_priority_cfg: Mapping[str, Any] 
     if n == 0 or not cfg.get("enabled"):
         return mult
 
-    streak = pd.to_numeric(df["zero_streak"], errors="coerce").to_numpy(dtype=float) \
-        if "zero_streak" in df.columns else np.full(n, np.nan)
-    surprise = pd.to_numeric(df["surprise"], errors="coerce").to_numpy(dtype=float) \
-        if "surprise" in df.columns else np.full(n, np.nan)
-    base = pd.to_numeric(df["base_rate"], errors="coerce").to_numpy(dtype=float) \
-        if "base_rate" in df.columns else np.full(n, np.nan)
-    band = df["velocity_band"].astype(str).to_numpy() if "velocity_band" in df.columns \
+    streak = (
+        pd.to_numeric(df["zero_streak"], errors="coerce").to_numpy(dtype=float)
+        if "zero_streak" in df.columns
+        else np.full(n, np.nan)
+    )
+    surprise = (
+        pd.to_numeric(df["surprise"], errors="coerce").to_numpy(dtype=float)
+        if "surprise" in df.columns
+        else np.full(n, np.nan)
+    )
+    base = (
+        pd.to_numeric(df["base_rate"], errors="coerce").to_numpy(dtype=float)
+        if "base_rate" in df.columns
+        else np.full(n, np.nan)
+    )
+    band = (
+        df["velocity_band"].astype(str).to_numpy()
+        if "velocity_band" in df.columns
         else np.array([""] * n, dtype=object)
-    promo = pd.to_numeric(df["promo_days_in_streak"], errors="coerce").to_numpy(dtype=float) \
-        if "promo_days_in_streak" in df.columns else np.zeros(n, dtype=float)
+    )
+    promo = (
+        pd.to_numeric(df["promo_days_in_streak"], errors="coerce").to_numpy(dtype=float)
+        if "promo_days_in_streak" in df.columns
+        else np.zeros(n, dtype=float)
+    )
 
     # --- Phase 1a: early urgency (short silence + meaningful demand) ---
     eu = cfg["early_urgency"]

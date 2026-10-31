@@ -1,7 +1,8 @@
 """Phase 1 — Freeze E0 artifacts (never overwrites models/shipped).
 
-  py -3.11 scripts/freeze_e0_snapshot.py --config configs/real.yaml
+py -3.11 scripts/freeze_e0_snapshot.py --config configs/real.yaml
 """
+
 from __future__ import annotations
 
 import argparse
@@ -60,8 +61,7 @@ def main() -> int:
         delta = abs(float(local_p20) - float(official))
         print(f"Official P@20={official:.4f}  local_recompute={float(local_p20):.4f}  |delta|={delta:.4f}")
         if delta > 0.02:
-            print("WARNING: local recompute diverges from official > 2pp — check truth/store filter.",
-                  file=sys.stderr)
+            print("WARNING: local recompute diverges from official > 2pp — check truth/store filter.", file=sys.stderr)
     print("E0 freeze written under models/e0_freeze/ and reports/e0_freeze/ (shipped untouched).")
     return 0
 

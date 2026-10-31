@@ -3,8 +3,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from src.utils import (consecutive_count, group_cumsum, group_ffill, group_shift, group_starts, rolling_mean,
-                       rolling_sum)
+from src.utils import consecutive_count, group_cumsum, group_ffill, group_shift, group_starts, rolling_mean, rolling_sum
 
 
 def _frame():

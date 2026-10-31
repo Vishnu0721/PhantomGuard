@@ -3,11 +3,12 @@
 Creates pending proposals from confirmed empty/damage counts. Approval is
 append-only; ERP mutation goes through integrations.erp_stub only.
 """
+
 from __future__ import annotations
 
 import sqlite3
 from contextlib import closing
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -49,7 +50,7 @@ class AdjustmentSelfApprovalError(PermissionError):
 
 
 def _utc_iso() -> str:
-    return datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+    return datetime.now(UTC).replace(microsecond=0).isoformat()
 
 
 def should_propose_adjustment(*, outcome: str, has_count: bool) -> bool:
@@ -96,9 +97,18 @@ class AdjustmentProposalStore:
                 "reason, status, requested_by_user_id, requested_by_name, created_at) "
                 "VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
                 (
-                    case_id, audit_id, str(alert_date)[:10], str(store_id), str(sku_id),
-                    system_on_hand, float(proposed_on_hand), reason[:500], STATUS_PENDING,
-                    str(requested_by_user_id), (requested_by_name or "")[:120], _utc_iso(),
+                    case_id,
+                    audit_id,
+                    str(alert_date)[:10],
+                    str(store_id),
+                    str(sku_id),
+                    system_on_hand,
+                    float(proposed_on_hand),
+                    reason[:500],
+                    STATUS_PENDING,
+                    str(requested_by_user_id),
+                    (requested_by_name or "")[:120],
+                    _utc_iso(),
                 ),
             )
             con.commit()
@@ -125,7 +135,8 @@ class AdjustmentProposalStore:
     def get(self, proposal_id: int) -> dict[str, Any] | None:
         with closing(self._conn()) as con:
             row = con.execute(
-                "SELECT * FROM adjustment_proposals WHERE id=?", (int(proposal_id),),
+                "SELECT * FROM adjustment_proposals WHERE id=?",
+                (int(proposal_id),),
             ).fetchone()
             return dict(row) if row else None
 
@@ -140,7 +151,8 @@ class AdjustmentProposalStore:
     ) -> dict[str, Any]:
         with closing(self._conn()) as con:
             row = con.execute(
-                "SELECT * FROM adjustment_proposals WHERE id=?", (int(proposal_id),),
+                "SELECT * FROM adjustment_proposals WHERE id=?",
+                (int(proposal_id),),
             ).fetchone()
             if row is None:
                 raise ValueError("Proposal not found")
@@ -148,16 +160,18 @@ class AdjustmentProposalStore:
                 raise ValueError(f"Proposal already {row['status']}")
             # Requester cannot approve their own proposal (maker-checker).
             if approve and str(actor_user_id) == str(row["requested_by_user_id"]):
-                raise AdjustmentSelfApprovalError(
-                    "You cannot approve your own adjustment proposal."
-                )
+                raise AdjustmentSelfApprovalError("You cannot approve your own adjustment proposal.")
             status = STATUS_APPROVED if approve else STATUS_REJECTED
             con.execute(
                 "UPDATE adjustment_proposals SET status=?, approved_by_user_id=?, approved_by_role=?, "
                 "decided_at=?, decision_note=? WHERE id=?",
                 (
-                    status, str(actor_user_id), str(actor_role), _utc_iso(),
-                    (note or "")[:500], int(proposal_id),
+                    status,
+                    str(actor_user_id),
+                    str(actor_role),
+                    _utc_iso(),
+                    (note or "")[:500],
+                    int(proposal_id),
                 ),
             )
             con.commit()

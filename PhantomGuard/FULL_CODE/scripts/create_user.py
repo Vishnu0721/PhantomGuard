@@ -4,6 +4,7 @@ Example:
   py -3.11 scripts/create_user.py --email bv793123@gmail.com --role administrator --name "Bharath"
   py -3.11 scripts/create_user.py --email mgr@store.com --role store_manager --stores S001,S002
 """
+
 from __future__ import annotations
 
 import argparse
@@ -14,7 +15,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from src.auth import ADMIN, LP_MANAGER, ROLE_LABELS, ROLES, STORE_MANAGER, IdentityStore  # noqa: E402
+from src.auth import ADMIN, ROLE_LABELS, ROLES, IdentityStore  # noqa: E402
 from src.config import load_config, resolve  # noqa: E402
 
 

@@ -8,6 +8,7 @@ Default: health snapshot + case sync + optional SQLite backup.
 Schedule with Windows Task Scheduler / cron before store open.
 Never writes submission as a side effect of auth/login.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -20,7 +21,7 @@ sys.path.insert(0, str(ROOT))
 
 import pandas as pd  # noqa: E402
 
-from src.app_db import backup_sqlite, backend_kind, database_url, probe_postgres  # noqa: E402
+from src.app_db import backend_kind, backup_sqlite, database_url, probe_postgres  # noqa: E402
 from src.case_service import CaseStore  # noqa: E402
 from src.config import Paths, load_config, resolve  # noqa: E402
 from src.ops_monitor import build_health_snapshot  # noqa: E402
@@ -30,12 +31,15 @@ from src.utils import write_json  # noqa: E402
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--config", default=None)
-    parser.add_argument("--full-pipeline", action="store_true",
-                        help="Run scripts/run_pipeline.py (heavy). Default is light health + case sync.")
-    parser.add_argument("--inference-only", action="store_true",
-                        help="Run pipeline with --inference-only when doing --full-pipeline.")
-    parser.add_argument("--skip-backup", action="store_true",
-                        help="Skip SQLite backup (WP3.2).")
+    parser.add_argument(
+        "--full-pipeline",
+        action="store_true",
+        help="Run scripts/run_pipeline.py (heavy). Default is light health + case sync.",
+    )
+    parser.add_argument(
+        "--inference-only", action="store_true", help="Run pipeline with --inference-only when doing --full-pipeline."
+    )
+    parser.add_argument("--skip-backup", action="store_true", help="Skip SQLite backup (WP3.2).")
     args = parser.parse_args()
     cfg = load_config(args.config)
     paths = Paths.from_config(cfg)
@@ -47,8 +51,13 @@ def main() -> int:
 
     if args.full_pipeline:
         import subprocess
-        cmd = [sys.executable, str(ROOT / "scripts" / "run_pipeline.py"),
-               "--config", str(cfg.get("_path") or "configs/real.yaml")]
+
+        cmd = [
+            sys.executable,
+            str(ROOT / "scripts" / "run_pipeline.py"),
+            "--config",
+            str(cfg.get("_path") or "configs/real.yaml"),
+        ]
         if args.inference_only:
             cmd.append("--inference-only")
         steps.append({"run_pipeline": " ".join(cmd)})

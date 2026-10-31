@@ -9,6 +9,7 @@
 
 Risk scores are ranking scores, NOT calibrated probabilities.
 """
+
 from __future__ import annotations
 
 import numpy as np
@@ -65,10 +66,24 @@ def is_ranker(model) -> bool:
     return "ranker" in type(model).__name__.lower()
 
 
+def is_pre70_model(model) -> bool:
+    """Pre-70 pack booster — must not be scored via PhantomGuard MODEL_FEATURES."""
+    if model is None:
+        return False
+    if getattr(model, "_phantomguard_kind", "") == "pre70_booster":
+        return True
+    return type(model).__name__ == "Pre70BoosterModel"
+
+
 def predict_score_01(model, X: pd.DataFrame) -> np.ndarray:
     """Map model output to a [0, 1] ranking scale (not a calibrated probability)."""
     if model is None:
         return np.full(len(X), np.nan)
+    if is_pre70_model(model):
+        raise TypeError(
+            "Pre70BoosterModel cannot score a PhantomGuard panel via predict_score_01; "
+            "use src.pre70_adapter.apply_pre70_supervised_to_panel with a pack score lookup."
+        )
     mat = feature_matrix(model, X)
     if is_ranker(model):
         raw = np.asarray(model.predict(mat), dtype=float)
@@ -98,8 +113,9 @@ def blend_hybrid(stat_risk: np.ndarray, sup_risk: np.ndarray, supervised_weight:
     return (1.0 - w) * stat_risk + w * sup_risk
 
 
-def resolve_hybrid_weight(cfg: dict | None = None, model_info: dict | None = None,
-                          ship_meta: dict | None = None) -> float:
+def resolve_hybrid_weight(
+    cfg: dict | None = None, model_info: dict | None = None, ship_meta: dict | None = None
+) -> float:
     """Config override > train-selected > ship meta > 0.5. Never selected from public-dev here."""
     if cfg:
         ranking = cfg.get("ranking") or {}
@@ -133,12 +149,17 @@ def apply_hybrid_weight(p: pd.DataFrame, supervised_weight: float | None) -> pd.
 
 
 def score_all(p: pd.DataFrame, model=None, hybrid_supervised_weight: float | None = None) -> pd.DataFrame:
-    """Adds score_<detector> and risk_<detector> columns (NaN for non-candidates)."""
+    """Adds score_<detector> and risk_<detector> columns (NaN for non-candidates).
+
+    Pre-70 pack boosters are skipped here (wrong feature schema). Pipeline must join
+    pack scores via ``apply_pre70_supervised_to_panel`` after calling score_all(model=None)
+    or score_all with a normal supervised model.
+    """
     cand = p["candidate"].to_numpy()
     out = {}
     out["rule"] = rule_score(p)
     out["statistical"] = statistical_score(p)
-    if model is not None:
+    if model is not None and not is_pre70_model(model):
         out["supervised"] = (np.full(len(p), np.nan), np.full(len(p), np.nan))
         idx = np.flatnonzero(cand)
         if len(idx):

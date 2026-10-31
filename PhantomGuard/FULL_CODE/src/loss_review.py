@@ -4,11 +4,12 @@ Append-only decisions on top of inspection audits. Never mutates `audits` rows.
 Self-approval is blocked when the reviewer is the same account that recorded
 the escalated inspection.
 """
+
 from __future__ import annotations
 
 import sqlite3
 from contextlib import closing
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -45,7 +46,7 @@ class SelfApprovalError(PermissionError):
 
 
 def _utc_iso() -> str:
-    return datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+    return datetime.now(UTC).replace(microsecond=0).isoformat()
 
 
 class LossReviewStore:
@@ -88,9 +89,7 @@ class LossReviewStore:
             raise ValueError("A review reason is required.")
         # Block self-approval of escalated investigations.
         if prior_inspector_user_id and str(prior_inspector_user_id) == str(reviewer_user_id):
-            raise SelfApprovalError(
-                "You cannot approve or reject a loss investigation you escalated yourself."
-            )
+            raise SelfApprovalError("You cannot approve or reject a loss investigation you escalated yourself.")
         with closing(self._conn()) as con:
             cur = con.execute(
                 "INSERT INTO loss_reviews "
@@ -98,10 +97,18 @@ class LossReviewStore:
                 "reviewer_user_id, reviewer_role, reviewer_name, prior_inspector_user_id, "
                 "prior_inspector_name) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
                 (
-                    _utc_iso(), int(audit_id), str(alert_date)[:10], str(store_id), str(sku_id),
-                    decision, reason[:1000], reviewer_user_id, reviewer_role,
+                    _utc_iso(),
+                    int(audit_id),
+                    str(alert_date)[:10],
+                    str(store_id),
+                    str(sku_id),
+                    decision,
+                    reason[:1000],
+                    reviewer_user_id,
+                    reviewer_role,
                     (reviewer_name or "")[:120],
-                    prior_inspector_user_id, (prior_inspector_name or "")[:120] if prior_inspector_name else None,
+                    prior_inspector_user_id,
+                    (prior_inspector_name or "")[:120] if prior_inspector_name else None,
                 ),
             )
             con.commit()
@@ -116,7 +123,10 @@ class LossReviewStore:
             return dict(row) if row else None
 
     def for_store(
-        self, store_id: str | None = None, *, limit: int = 200,
+        self,
+        store_id: str | None = None,
+        *,
+        limit: int = 200,
     ) -> list[dict[str, Any]]:
         with closing(self._conn()) as con:
             if store_id:
@@ -126,6 +136,7 @@ class LossReviewStore:
                 ).fetchall()
             else:
                 rows = con.execute(
-                    "SELECT * FROM loss_reviews ORDER BY id DESC LIMIT ?", (int(limit),),
+                    "SELECT * FROM loss_reviews ORDER BY id DESC LIMIT ?",
+                    (int(limit),),
                 ).fetchall()
             return [dict(r) for r in rows]

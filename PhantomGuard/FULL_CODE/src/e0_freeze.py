@@ -2,12 +2,13 @@
 
 Never overwrites models/shipped/. Snapshots go under models/e0_freeze/ and reports/e0_freeze/.
 """
+
 from __future__ import annotations
 
 import hashlib
 import json
 import shutil
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -93,12 +94,14 @@ def compare_shortlist_membership(
             same_order += 1
         else:
             if len(changed) < 50:
-                changed.append({
-                    "store_day": k,
-                    "baseline": list(b.get(k, ())),
-                    "candidate": list(c.get(k, ())),
-                    "jaccard": round(j, 4),
-                })
+                changed.append(
+                    {
+                        "store_day": k,
+                        "baseline": list(b.get(k, ())),
+                        "candidate": list(c.get(k, ())),
+                        "jaccard": round(j, 4),
+                    }
+                )
     n = len(keys) or 1
     return {
         "max_rank": int(max_rank),
@@ -123,7 +126,7 @@ def freeze_e0_bundle(
 ) -> dict[str, Any]:
     """Write immutable E0 snapshot (never touches models/shipped in-place overwrite of training)."""
     root = Path(project_root)
-    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
     out_models = root / "models" / "e0_freeze" / stamp
     out_reports = root / "reports" / "e0_freeze" / stamp
     out_models.mkdir(parents=True, exist_ok=True)
@@ -160,7 +163,7 @@ def freeze_e0_bundle(
 
     manifest = {
         "experiment_id": "E0",
-        "frozen_at": datetime.now(timezone.utc).replace(microsecond=0).isoformat(),
+        "frozen_at": datetime.now(UTC).replace(microsecond=0).isoformat(),
         "window": {"start": window_start, "end": window_end},
         "official_primary_score": scores.get("primary_score"),
         "shortlist_precision_local": shortlist,

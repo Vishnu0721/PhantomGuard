@@ -17,6 +17,7 @@ Phase 5 (optional upgrades, still leakage-safe):
     only if it beats the binary classifier on the same injection metric. Default remains binary.
   * Optional early-day sample weights on injection positives (never on public/hidden val labels).
 """
+
 from __future__ import annotations
 
 import numpy as np
@@ -49,11 +50,13 @@ def injection_episode_day_index(p: pd.DataFrame) -> np.ndarray:
     if not mask.any():
         return day
     dates = pd.to_datetime(p["date"])
-    tmp = pd.DataFrame({
-        "eid": eid[mask],
-        "date": dates[mask].to_numpy(),
-        "i": np.flatnonzero(mask),
-    })
+    tmp = pd.DataFrame(
+        {
+            "eid": eid[mask],
+            "date": dates[mask].to_numpy(),
+            "i": np.flatnonzero(mask),
+        }
+    )
     start = tmp.groupby("eid", sort=False)["date"].transform("min")
     day[mask] = (pd.to_datetime(tmp["date"]) - pd.to_datetime(start)).dt.days.to_numpy(dtype=np.int32)
     return day
@@ -85,26 +88,32 @@ def graded_relevance_from_injection(p: pd.DataFrame, y_inj: np.ndarray) -> np.nd
     if not pos.any():
         return rel
     day = injection_episode_day_index(p)
-    band = p["velocity_band"].astype(str).to_numpy() if "velocity_band" in p.columns \
+    band = (
+        p["velocity_band"].astype(str).to_numpy()
+        if "velocity_band" in p.columns
         else np.array([""] * len(p), dtype=object)
-    promo = pd.to_numeric(p["promo_days_in_streak"], errors="coerce").to_numpy(dtype=float) \
-        if "promo_days_in_streak" in p.columns else np.zeros(len(p))
+    )
+    promo = (
+        pd.to_numeric(p["promo_days_in_streak"], errors="coerce").to_numpy(dtype=float)
+        if "promo_days_in_streak" in p.columns
+        else np.zeros(len(p))
+    )
     if "promo_flag" in p.columns:
         promo = np.maximum(promo, p["promo_flag"].to_numpy().astype(float))
-    surprise = pd.to_numeric(p["surprise"], errors="coerce").to_numpy(dtype=float) \
-        if "surprise" in p.columns else np.zeros(len(p))
+    surprise = (
+        pd.to_numeric(p["surprise"], errors="coerce").to_numpy(dtype=float)
+        if "surprise" in p.columns
+        else np.zeros(len(p))
+    )
 
     rel[pos] = 1
     mid = pos & (day >= 0) & (day <= 5)
     rel[mid] = np.maximum(rel[mid], 2)
     early = pos & (day >= 0) & (day <= 2)
-    urgent = early & (
-        (band == "fast")
-        | (np.nan_to_num(promo) >= 1)
-        | (np.nan_to_num(surprise) >= 2.0)
-    )
+    urgent = early & ((band == "fast") | (np.nan_to_num(promo) >= 1) | (np.nan_to_num(surprise) >= 2.0))
     rel[urgent] = 3
     return rel
+
 
 # LightGBM: pin behaviour across machines (docs: set deterministic with force_col_wise / force_row_wise).
 _LGBM_DETERMINISTIC = dict(
@@ -126,11 +135,19 @@ def _make_classifier(scale_pos_weight: float = 1.0, *, backend: str = "lightgbm"
     if backend == "xgboost":
         try:
             from xgboost import XGBClassifier
+
             return XGBClassifier(
-                n_estimators=500, learning_rate=0.05, max_depth=7, min_child_weight=30,
-                subsample=0.8, colsample_bytree=0.8, reg_lambda=1.0,
-                scale_pos_weight=scale_pos_weight, eval_metric="aucpr",
-                random_state=0, n_jobs=4,
+                n_estimators=500,
+                learning_rate=0.05,
+                max_depth=7,
+                min_child_weight=30,
+                subsample=0.8,
+                colsample_bytree=0.8,
+                reg_lambda=1.0,
+                scale_pos_weight=scale_pos_weight,
+                eval_metric="aucpr",
+                random_state=0,
+                n_jobs=4,
             ), "xgboost"
         except Exception as exc:  # pragma: no cover
             log.warning("xgboost unavailable (%s); falling back to lightgbm", exc)
@@ -138,11 +155,18 @@ def _make_classifier(scale_pos_weight: float = 1.0, *, backend: str = "lightgbm"
     if backend == "catboost":
         try:
             from catboost import CatBoostClassifier
+
             return CatBoostClassifier(
-                iterations=500, learning_rate=0.05, depth=7, min_data_in_leaf=30,
-                l2_leaf_reg=3.0, loss_function="Logloss", eval_metric="PRAUC",
+                iterations=500,
+                learning_rate=0.05,
+                depth=7,
+                min_data_in_leaf=30,
+                l2_leaf_reg=3.0,
+                loss_function="Logloss",
+                eval_metric="PRAUC",
                 auto_class_weights="Balanced" if scale_pos_weight != 1.0 else None,
-                verbose=False, random_seed=0,
+                verbose=False,
+                random_seed=0,
             ), "catboost"
         except Exception as exc:  # pragma: no cover
             log.warning("catboost unavailable (%s); falling back to lightgbm", exc)
@@ -150,20 +174,31 @@ def _make_classifier(scale_pos_weight: float = 1.0, *, backend: str = "lightgbm"
     if backend == "lightgbm":
         try:
             import lightgbm as lgb
+
             return lgb.LGBMClassifier(
-                n_estimators=800, learning_rate=0.03, num_leaves=31, min_child_samples=80,
-                subsample=0.8, subsample_freq=1, colsample_bytree=0.8, reg_lambda=1.0,
-                scale_pos_weight=scale_pos_weight, verbose=-1, **_LGBM_DETERMINISTIC,
+                n_estimators=800,
+                learning_rate=0.03,
+                num_leaves=31,
+                min_child_samples=80,
+                subsample=0.8,
+                subsample_freq=1,
+                colsample_bytree=0.8,
+                reg_lambda=1.0,
+                scale_pos_weight=scale_pos_weight,
+                verbose=-1,
+                **_LGBM_DETERMINISTIC,
             ), "lightgbm"
         except Exception:  # pragma: no cover
             backend = "sklearn_hgb"
     from sklearn.ensemble import HistGradientBoostingClassifier
+
     return HistGradientBoostingClassifier(max_iter=400, learning_rate=0.05, random_state=0), "sklearn_hgb"
 
 
 def _make_ranker(top_k: int = 20, *, label_gain: list[int] | None = None):
     """LambdaRank focused near Top-K. Relevance from injection (binary or graded)."""
     import lightgbm as lgb
+
     trunc = int(max(top_k + 3, 10))
     gains = label_gain if label_gain is not None else [0, 1]
     model = lgb.LGBMRanker(
@@ -193,7 +228,7 @@ def train_supervised(p_inj: pd.DataFrame, cfg: dict, extra_labels: pd.DataFrame 
         key = pd.MultiIndex.from_frame(p_inj[["date", "store_id", "sku_id"]].astype({"store_id": str, "sku_id": str}))
         lab = pd.MultiIndex.from_frame(extra_labels[["date", "store_id", "sku_id"]])
         match = np.asarray(key.isin(lab), dtype=bool)
-        train_mask_rows = (p_inj["split"].to_numpy() == "train")
+        train_mask_rows = p_inj["split"].to_numpy() == "train"
         # Leakage-safe: public / supplied labels may only augment the train split.
         before = int(y_all[train_mask_rows].sum())
         y_all = np.where(train_mask_rows, np.maximum(y_all, match.astype(int)), y_all)
@@ -215,21 +250,22 @@ def train_supervised(p_inj: pd.DataFrame, cfg: dict, extra_labels: pd.DataFrame 
         return None, {"status": "disabled", "reason": f"only {n_pos} positive rows"}
     top_k = int(cfg.get("ranking", {}).get("top_k", 20))
     info = {
-        "status": "trained", "train_rows": int(tr.sum()), "train_positives": n_pos,
+        "status": "trained",
+        "train_rows": int(tr.sum()),
+        "train_positives": n_pos,
         "excluded_unreliable_negatives": int((unreliable & cand & (split != "test")).sum()),
-        "val_rows": int(va.sum()), "val_positives_injection_only": int(y_inj[va].sum()),
+        "val_rows": int(va.sum()),
+        "val_positives_injection_only": int(y_inj[va].sum()),
         "supplied_labels_added_on_train": labels_on_train,
         "features": feats,
-        "label_source": "injected episodes"
-        + (" + supplied labels on train split only" if labels_on_train else ""),
+        "label_source": "injected episodes" + (" + supplied labels on train split only" if labels_on_train else ""),
         "leakage_protocol": (
             "Early stopping, class-weight, hybrid-weight, and optional ranker selection use "
             "injection labels on the validation split only. Supplied public labels never mark "
             "validation rows or drive Phase-5 gates."
         ),
         "phase5": {
-            "ranking_features": [f for f in ("anomaly_ratio", "promo_pressure", "missed_units_per_day")
-                                 if f in feats],
+            "ranking_features": [f for f in ("anomaly_ratio", "promo_pressure", "missed_units_per_day") if f in feats],
             "objective_requested": str(cfg.get("training", {}).get("objective", "binary")),
         },
     }
@@ -264,6 +300,7 @@ def train_supervised(p_inj: pd.DataFrame, cfg: dict, extra_labels: pd.DataFrame 
         entry = {"scale_pos_weight": round(spw, 3)}
         if can_compare:
             from sklearn.metrics import average_precision_score
+
             prob = predict_score_01(model, X[va])
             entry["val_ap_supervised"] = float(average_precision_score(y_va_stop, prob))
             entry["val_ap_hybrid"] = float(
@@ -295,7 +332,10 @@ def train_supervised(p_inj: pd.DataFrame, cfg: dict, extra_labels: pd.DataFrame 
     hybrid_grid_report: dict = {}
     if can_compare and by_hybrid:
         hybrid_w, hybrid_grid_report = _select_hybrid_weight(
-            p_inj.loc[va], y_inj[va], model, top_k=top_k,
+            p_inj.loc[va],
+            y_inj[va],
+            model,
+            top_k=top_k,
             fixed=cfg.get("ranking", {}).get("hybrid_supervised_weight"),
         )
     info["hybrid_supervised_weight"] = hybrid_w
@@ -308,9 +348,16 @@ def train_supervised(p_inj: pd.DataFrame, cfg: dict, extra_labels: pd.DataFrame 
         graded = objective == "graded_lambdarank_experiment"
         try:
             y_rank_tr = graded_relevance_from_injection(p_inj, y_all) if graded else y_all
-            y_rank_va = graded_relevance_from_injection(p_inj, y_inj) if graded else y_inj
+            graded_relevance_from_injection(p_inj, y_inj) if graded else y_inj
             ranker, ranker_kind, ranker_report = _try_lambdarank(
-                p_inj, X, y_rank_tr, y_inj, tr, va, binary_model=model, top_k=top_k,
+                p_inj,
+                X,
+                y_rank_tr,
+                y_inj,
+                tr,
+                va,
+                binary_model=model,
+                top_k=top_k,
                 label_gain=[0, 1, 3, 7] if graded else [0, 1],
                 graded=graded,
             )
@@ -324,7 +371,10 @@ def train_supervised(p_inj: pd.DataFrame, cfg: dict, extra_labels: pd.DataFrame 
             info["phase5"]["objective_effective"] = "graded_lambdarank" if graded else "lambdarank"
             if can_compare and by_hybrid:
                 hybrid_w, hybrid_grid_report = _select_hybrid_weight(
-                    p_inj.loc[va], y_inj[va], model, top_k=top_k,
+                    p_inj.loc[va],
+                    y_inj[va],
+                    model,
+                    top_k=top_k,
                     fixed=cfg.get("ranking", {}).get("hybrid_supervised_weight"),
                 )
                 info["hybrid_supervised_weight"] = hybrid_w
@@ -342,7 +392,9 @@ def train_supervised(p_inj: pd.DataFrame, cfg: dict, extra_labels: pd.DataFrame 
             info["feature_importance_gain"] = (imp / imp.sum()).sort_values(ascending=False).round(4).to_dict()
         except Exception:  # pragma: no cover
             pass
-    log.info("Supervised detector: %s", {k: v for k, v in info.items() if k not in ("features", "feature_importance_gain")})
+    log.info(
+        "Supervised detector: %s", {k: v for k, v in info.items() if k not in ("features", "feature_importance_gain")}
+    )
     return model, info
 
 
@@ -360,15 +412,23 @@ def _class_weight_options(setting, n_pos: int, n_neg: int) -> list[tuple[str, fl
 
 def _fit_classifier(model, kind, X_tr, y_tr, X_va, y_va, sample_weight=None) -> None:
     if kind == "lightgbm":
-        import lightgbm as lgb
         import warnings
+
+        import lightgbm as lgb
+
         warnings.filterwarnings("ignore", message=".*eval_set.*deprecated.*")
         fit_kw = {}
         if sample_weight is not None:
             fit_kw["sample_weight"] = sample_weight
         if len(X_va) and np.asarray(y_va).any():
-            model.fit(X_tr, y_tr, eval_set=[(X_va, y_va)], eval_metric="average_precision",
-                      callbacks=[lgb.early_stopping(60, verbose=False)], **fit_kw)
+            model.fit(
+                X_tr,
+                y_tr,
+                eval_set=[(X_va, y_va)],
+                eval_metric="average_precision",
+                callbacks=[lgb.early_stopping(60, verbose=False)],
+                **fit_kw,
+            )
         else:
             model.fit(X_tr, y_tr, **fit_kw)
     else:
@@ -390,12 +450,14 @@ def injection_store_day_precision_at_k(
     """
     if frame is None or len(frame) == 0:
         return 0.0
-    df = pd.DataFrame({
-        "date": pd.to_datetime(frame["date"]).to_numpy(),
-        "store_id": frame["store_id"].astype(str).to_numpy(),
-        "score": np.asarray(scores, dtype=float),
-        "y": np.asarray(y, dtype=int),
-    })
+    df = pd.DataFrame(
+        {
+            "date": pd.to_datetime(frame["date"]).to_numpy(),
+            "store_id": frame["store_id"].astype(str).to_numpy(),
+            "score": np.asarray(scores, dtype=float),
+            "y": np.asarray(y, dtype=int),
+        }
+    )
     # Only store-days with at least one labelled positive contribute (avoids diluting with empty days).
     has_pos = df.groupby(["date", "store_id"], sort=False)["y"].transform("max") > 0
     df = df.loc[has_pos]
@@ -445,7 +507,7 @@ def _select_hybrid_weight(
 
 def _group_sizes(dates, stores) -> np.ndarray:
     """LightGBM group vector: consecutive identical (date, store) block sizes."""
-    key = pd.Series(list(zip(pd.to_datetime(dates), pd.Series(stores).astype(str))))
+    key = pd.Series(list(zip(pd.to_datetime(dates), pd.Series(stores).astype(str), strict=False)))
     # Assume already sorted by key
     sizes = key.groupby(key, sort=False).size().to_numpy(dtype=int)
     return sizes
@@ -463,7 +525,7 @@ def _prepare_rank_blocks(frame: pd.DataFrame, X: pd.DataFrame, y: np.ndarray, ma
     kept_sizes = []
     idxs = sub["_i"].to_numpy()
     for g in sizes:
-        block = idxs[offset:offset + g]
+        block = idxs[offset : offset + g]
         offset += g
         if g >= 2:
             keep_rows.append(block)
@@ -475,15 +537,25 @@ def _prepare_rank_blocks(frame: pd.DataFrame, X: pd.DataFrame, y: np.ndarray, ma
 
 
 def _try_lambdarank(
-    p_inj, X, y_rank, y_inj, tr, va, *, binary_model, top_k: int,
-    label_gain: list[int] | None = None, graded: bool = False,
+    p_inj,
+    X,
+    y_rank,
+    y_inj,
+    tr,
+    va,
+    *,
+    binary_model,
+    top_k: int,
+    label_gain: list[int] | None = None,
+    graded: bool = False,
 ):
     """Train LGBMRanker on injection groups; keep only if injection P@K beats binary hybrid@0.5.
 
     y_rank may be binary or graded; gate metric always uses binary injection hits (y_inj).
     """
-    import lightgbm as lgb
     import warnings
+
+    import lightgbm as lgb
 
     X_tr, y_tr, g_tr = _prepare_rank_blocks(p_inj, X, y_rank, tr)
     # Val relevance for early stopping: graded if training graded, else injection binary.
@@ -505,7 +577,8 @@ def _try_lambdarank(
     warnings.filterwarnings("ignore", message=".*eval_set.*deprecated.*")
     if X_va is not None and g_va is not None and (y_va > 0).any():
         ranker.fit(
-            X_tr, y_tr.astype(int),
+            X_tr,
+            y_tr.astype(int),
             group=g_tr,
             eval_set=[(X_va, y_va.astype(int))],
             eval_group=[g_va],
@@ -522,10 +595,16 @@ def _try_lambdarank(
     bin_risk = 100.0 * predict_score_01(binary_model, va_frame)
     rank_risk = 100.0 * predict_score_01(ranker, va_frame)
     p_bin = injection_store_day_precision_at_k(
-        va_frame, blend_hybrid(stat_risk, bin_risk, 0.5), y_va_full, k=top_k,
+        va_frame,
+        blend_hybrid(stat_risk, bin_risk, 0.5),
+        y_va_full,
+        k=top_k,
     )
     p_rank = injection_store_day_precision_at_k(
-        va_frame, blend_hybrid(stat_risk, rank_risk, 0.5), y_va_full, k=top_k,
+        va_frame,
+        blend_hybrid(stat_risk, rank_risk, 0.5),
+        y_va_full,
+        k=top_k,
     )
     report["val_injection_store_day_p_at_k_binary_hybrid"] = round(p_bin, 6)
     report["val_injection_store_day_p_at_k_ranker_hybrid"] = round(p_rank, 6)
@@ -536,11 +615,17 @@ def _try_lambdarank(
     if report["kept"]:
         log.info(
             "%s kept: injection P@%d %.4f > binary %.4f",
-            "Graded-LTR" if graded else "LambdaRank", top_k, p_rank, p_bin,
+            "Graded-LTR" if graded else "LambdaRank",
+            top_k,
+            p_rank,
+            p_bin,
         )
         return ranker, kind, report
     log.info(
         "%s rejected: injection P@%d %.4f <= binary %.4f + margin",
-        "Graded-LTR" if graded else "LambdaRank", top_k, p_rank, p_bin,
+        "Graded-LTR" if graded else "LambdaRank",
+        top_k,
+        p_rank,
+        p_bin,
     )
     return None, None, report

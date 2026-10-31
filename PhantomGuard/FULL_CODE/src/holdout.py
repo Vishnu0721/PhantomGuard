@@ -5,6 +5,7 @@ comparison group. Never withholds urgent / high-rank / already-confirmed items.
 
 Does not change ranking scores or submission rows — display / analytics only.
 """
+
 from __future__ import annotations
 
 import hashlib
@@ -20,7 +21,7 @@ ARM_EXCLUDED = "excluded"  # urgent / confirmed — always treated operationally
 
 def _stable_unit(store_id: str, sku_id: str, salt: str) -> float:
     """Deterministic [0, 1) hash so arms do not flip day to day."""
-    material = f"{salt}|{store_id}|{sku_id}".encode("utf-8")
+    material = f"{salt}|{store_id}|{sku_id}".encode()
     digest = hashlib.sha256(material).hexdigest()
     return int(digest[:12], 16) / float(16**12)
 
@@ -69,7 +70,11 @@ def tag_holdout_arms(
         excluded = urgent or ((sid, sk) in confirmed)
         arms.append(
             assign_holdout_arm(
-                sid, sk, salt=salt, holdout_share=holdout_share, excluded=excluded,
+                sid,
+                sk,
+                salt=salt,
+                holdout_share=holdout_share,
+                excluded=excluded,
             )
         )
     out["holdout_arm"] = arms

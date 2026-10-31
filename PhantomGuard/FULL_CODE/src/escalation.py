@@ -4,11 +4,12 @@ If a store×SKU has ≥ N confirmed empty/damage outcomes inside a window,
 open an escalation event and mark the related case `escalated`.
 No automatic email/SMS — human must acknowledge.
 """
+
 from __future__ import annotations
 
 import sqlite3
 from contextlib import closing
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -51,7 +52,7 @@ ESCALATION_TEMPLATE = (
 
 
 def _utc_iso() -> str:
-    return datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+    return datetime.now(UTC).replace(microsecond=0).isoformat()
 
 
 def count_confirmed_in_window(
@@ -90,7 +91,11 @@ def should_escalate(
     window_days: int = DEFAULT_WINDOW_DAYS,
 ) -> tuple[bool, int]:
     n = count_confirmed_in_window(
-        audits, store_id=store_id, sku_id=sku_id, as_of=as_of, window_days=window_days,
+        audits,
+        store_id=store_id,
+        sku_id=sku_id,
+        as_of=as_of,
+        window_days=window_days,
     )
     return n >= int(min_confirmed), n
 
@@ -123,7 +128,8 @@ class EscalationStore:
     ) -> int | None:
         """Idempotent open escalation for store×SKU. Returns id or None if already open."""
         template = ESCALATION_TEMPLATE.format(
-            n_confirmed=int(n_confirmed), window_days=int(window_days),
+            n_confirmed=int(n_confirmed),
+            window_days=int(window_days),
         )
         with closing(self._conn()) as con:
             existing = con.execute(
@@ -137,8 +143,15 @@ class EscalationStore:
                 "(case_id, store_id, sku_id, trigger, n_confirmed, window_days, template, status, created_at) "
                 "VALUES (?,?,?,?,?,?,?,?,?)",
                 (
-                    case_id, str(store_id), str(sku_id), "recurrence_confirmed",
-                    int(n_confirmed), int(window_days), template, STATUS_OPEN, _utc_iso(),
+                    case_id,
+                    str(store_id),
+                    str(sku_id),
+                    "recurrence_confirmed",
+                    int(n_confirmed),
+                    int(window_days),
+                    template,
+                    STATUS_OPEN,
+                    _utc_iso(),
                 ),
             )
             con.commit()
@@ -151,8 +164,7 @@ class EscalationStore:
                     return []
                 ph = ",".join("?" * len(store_ids))
                 rows = con.execute(
-                    f"SELECT * FROM escalation_events WHERE status=? AND store_id IN ({ph}) "
-                    "ORDER BY id DESC LIMIT ?",
+                    f"SELECT * FROM escalation_events WHERE status=? AND store_id IN ({ph}) ORDER BY id DESC LIMIT ?",
                     (STATUS_OPEN, *[str(s) for s in store_ids], int(limit)),
                 ).fetchall()
             else:
@@ -172,7 +184,8 @@ class EscalationStore:
     ) -> None:
         with closing(self._conn()) as con:
             row = con.execute(
-                "SELECT status FROM escalation_events WHERE id=?", (int(event_id),),
+                "SELECT status FROM escalation_events WHERE id=?",
+                (int(event_id),),
             ).fetchone()
             if row is None:
                 raise ValueError("Escalation not found")
@@ -182,8 +195,12 @@ class EscalationStore:
                 "UPDATE escalation_events SET status=?, acknowledged_by_user_id=?, "
                 "acknowledged_by_role=?, acknowledged_at=?, acknowledge_note=? WHERE id=?",
                 (
-                    STATUS_ACKNOWLEDGED, str(actor_user_id), str(actor_role),
-                    _utc_iso(), (note or "")[:500], int(event_id),
+                    STATUS_ACKNOWLEDGED,
+                    str(actor_user_id),
+                    str(actor_role),
+                    _utc_iso(),
+                    (note or "")[:500],
+                    int(event_id),
                 ),
             )
             con.commit()

@@ -93,11 +93,11 @@ eligibility:
   require_sales_observed: true
   candidate_min_zero_streak: 1
 
-# Shortlist-protection feature packs (past-only). Off until a controlled retrain recipe enables them.
+# Feature packs: FP_combined best so far (P@20 0.4402). ship_models stays false until ≥0.60 gate.
 features:
-  inventory_pack: false
-  demand_pack: false
-  peer_pack: false
+  inventory_pack: true
+  demand_pack: true
+  peer_pack: true
 
 demand:
   model: auto
@@ -114,9 +114,37 @@ closure:
 
 ranking:
   top_k: 20
-  primary_detector: hybrid
+  # Locked to supervised after pre-70 promote (P@20 ~78.7%). Do not flip back to hybrid
+  # without training.pre70_force_overwrite + a deliberate re-score.
+  primary_detector: supervised
   # WP1.1 — quarantine lane is display/ops only unless explicitly enabled for retailer production.
   quarantine_affects_submission: false
+  # P1–P4 silence / pad surgery — OFF for locked official. Enable only in surgery script
+  # (`run_locked_precision_surgery.py --mode silence_aware_fill`) or after a KEEP promote.
+  silence_gate:
+    enabled: false
+    protect_k: 8
+    top_k: 20
+    silent_share_threshold: 0.7
+    silent_score_mult: 0.55
+    max_pad_slots: 4
+    pad_day_protect_k: 0
+    pad_day_frac_threshold: 0.9
+    open_silence_boost:
+      enabled: false   # surgery 0.7889 < protect8 0.7921
+      min_streak: 3
+      min_base_rate: 0.5
+      score_mult: 1.15
+    short_streak_demote:
+      enabled: false   # surgery KILL @ 0.7858
+      max_streak: 2
+      score_mult: 0.82
+      max_surprise: 0.55
+    peer_on_silent_store:
+      enabled: false   # inactive on panel (no silent-share days)
+      peer_ratio_floor: 0.5
+    fill_score_mode: silence_adjusted
+    # risk_x_surprise / risk_x_base_rate fills KILLED hard — do not enable for ship
   # Preferred list uses shelf routing; remaining slots filled from routed-off candidates so each
   # store-day reaches 20 whenever enough eligible candidates exist (official scorer divides by 20).
   fill_short_lists: true
@@ -188,7 +216,8 @@ training:
   min_base_rate: 0.2
   negative_sample_series: 3000
   reliable_negative_max_surprise: 2.0
-  class_weight: auto
+  # Ladder winner so far: CW_4 on combined packs (public P@20 0.4422). Keep auto only for fresh bake-offs.
+  class_weight: 4
   seed: 42
   # Phase 5/C: binary (default) | lambdarank_experiment | graded_lambdarank_experiment
   # Ranker kept only if injection store-day P@K beats binary by a margin (no public-dev selection).
@@ -202,10 +231,14 @@ training:
     enabled: false
     max_day: 3
     weight: 2.5
-  # After a full train, copy pickles into models/shipped/ for --inference-only jury reruns.
+  # After a full train, copy pickles into models/shipped/ for --inference-only reruns.
   # Ladder experiments must keep this false; promote via scripts/ship_models.py only after P@20 gate.
   ship_models: false
   inference_only: false
+  # Freeze official pre-70 promote (P@20 ~78.7%). Full pipeline retrain refuses while true.
+  # score_dev_window / dashboard read locked reports; set pre70_force_overwrite to rebuild.
+  pre70_lock: true
+  pre70_force_overwrite: false
 
 evaluation:
   # Official evaluate.py uses hits / 20 per store-day.
@@ -243,13 +276,53 @@ app:
   # Identity DB is separate so auth migrations never touch inspection history.
   auth_db: runs/official/data/app/auth.db
 
+# ---------------------------------------------------------------------------
+# Innovations Phase 0–6 — DISPLAY / OPS ONLY (unless a flag is explicitly gated).
+# Never set affects_submission / affects_ranking true without a precision ladder
+# gate. Locked pre-70 P@20 must stay untouched.
+# ---------------------------------------------------------------------------
+innovations:
+  phase0_guardrails: true
+  cspi:
+    enabled: true
+    affects_submission: false   # hard: chain cases never rewrite Top-20 CSV
+    min_stores: 3
+    max_peer_ratio: 0.4         # same spirit as ranking.CHAIN_PEER_MAX
+  adaptive_inspection:
+    enabled: true
+    affects_ranking: false      # hard: recommendations are advisory chips only
+    count_now_ranks: 5
+    suppress_min_checks: 3
+    suppress_window_days: 14
+    high_value_rupees: 2000
+  # Phase 3 — CSPI close reasons already wire into adaptive (see cspi_store.close_reason).
+  cspi_adaptive_bridge: true
+  # Phase 4 — email digests (off until you opt in; use scripts/send_ops_digest.py).
+  ops_notify:
+    enabled: false
+    max_emails_per_day: 20
+    # recipients are passed on the CLI (--to); do not commit addresses here
+  # Wave D — peer stock-check messages (human-in-loop; off until opt-in).
+  manager_messages:
+    enabled: false
+  # Phase 5 — measure_innovations.py writes reports/innovation_metrics.json
+  measurement:
+    enabled: true
+  # Phase 6 — industry stubs (all off / non-mutating).
+  hardening:
+    erp_lookups: true           # returns empty supplier/DC until ERP wired
+    sms_enabled: false          # Twilio etc. — not implemented
+    push_enabled: false         # FCM / OneSignal — not implemented
+    slack_webhook_enabled: false
+    ranking_demote_on_suppress: false  # NEVER true under pre70_lock without ladder
+
 # Phase 0–3 ops envelope (does not change ranking / submission).
 ops:
   sla_hours: 24
   session_hours: 8
   login_max_failures: 5
   login_lockout_minutes: 15
-  # WP2.1 — gap ₹ at/above this requires a second counter or LP/admin override.
+  # WP2.1 — gap ₹ at/above this requires a second counter or admin override.
   dual_count_gap_rupees: 5000
   # WP2.3 — recurring confirmed shortages.
   escalation_min_confirmed: 2

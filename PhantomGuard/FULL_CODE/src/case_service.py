@@ -3,11 +3,12 @@
 Lives in the operational audit SQLite file as new tables. Never modifies
 `audits` history rows or the ML ranking / submission path.
 """
+
 from __future__ import annotations
 
 import sqlite3
 from contextlib import closing
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -22,8 +23,14 @@ STATUS_CLOSED = "closed"
 STATUS_FOLLOW_UP = "follow_up"
 STATUS_ESCALATED = "escalated"  # WP2.3
 STATUSES = (
-    STATUS_OPEN, STATUS_ASSIGNED, STATUS_IN_PROGRESS, STATUS_AWAITING_DUAL_COUNT,
-    STATUS_COUNTED, STATUS_CLOSED, STATUS_FOLLOW_UP, STATUS_ESCALATED,
+    STATUS_OPEN,
+    STATUS_ASSIGNED,
+    STATUS_IN_PROGRESS,
+    STATUS_AWAITING_DUAL_COUNT,
+    STATUS_COUNTED,
+    STATUS_CLOSED,
+    STATUS_FOLLOW_UP,
+    STATUS_ESCALATED,
 )
 
 CASE_SCHEMA = """
@@ -66,11 +73,11 @@ CREATE INDEX IF NOT EXISTS ix_case_events_case ON case_events(case_id);
 
 
 def _utc_now() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 def _iso(dt: datetime) -> str:
-    return dt.astimezone(timezone.utc).replace(microsecond=0).isoformat()
+    return dt.astimezone(UTC).replace(microsecond=0).isoformat()
 
 
 class CaseStore:
@@ -132,15 +139,13 @@ class CaseStore:
                     )
                     case_id = con.execute("SELECT last_insert_rowid()").fetchone()[0]
                     con.execute(
-                        "INSERT INTO case_events "
-                        "(case_id, created_at, action, to_status, note) VALUES (?,?,?,?,?)",
+                        "INSERT INTO case_events (case_id, created_at, action, to_status, note) VALUES (?,?,?,?,?)",
                         (case_id, now, "case.opened", STATUS_OPEN, "Synced from daily queue"),
                     )
                     n += 1
                 else:
                     con.execute(
-                        "UPDATE cases SET alert_rank=?, risk_score=?, product_name=?, updated_at=? "
-                        "WHERE id=?",
+                        "UPDATE cases SET alert_rank=?, risk_score=?, product_name=?, updated_at=? WHERE id=?",
                         (rank, risk, pname, now, cur["id"]),
                     )
             con.commit()
@@ -201,8 +206,16 @@ class CaseStore:
                 "INSERT INTO case_events "
                 "(case_id, created_at, actor_user_id, actor_role, action, from_status, to_status, note) "
                 "VALUES (?,?,?,?,?,?,?,?)",
-                (case_id, now, actor_user_id, actor_role, "case.assign", from_st, to_st,
-                 f"Assigned to {assignee_name}"),
+                (
+                    case_id,
+                    now,
+                    actor_user_id,
+                    actor_role,
+                    "case.assign",
+                    from_st,
+                    to_st,
+                    f"Assigned to {assignee_name}",
+                ),
             )
             con.commit()
 
@@ -237,8 +250,7 @@ class CaseStore:
                 "INSERT INTO case_events "
                 "(case_id, created_at, actor_user_id, actor_role, action, from_status, to_status, note) "
                 "VALUES (?,?,?,?,?,?,?,?)",
-                (case_id, now, actor_user_id, actor_role, "case.transition", from_st, to_status,
-                 (note or "")[:300]),
+                (case_id, now, actor_user_id, actor_role, "case.transition", from_st, to_status, (note or "")[:300]),
             )
             con.commit()
 
@@ -246,8 +258,11 @@ class CaseStore:
         day_s = str(pd.Timestamp(day).date())
         now = _iso(_utc_now())
         openish = (
-            STATUS_OPEN, STATUS_ASSIGNED, STATUS_IN_PROGRESS,
-            STATUS_AWAITING_DUAL_COUNT, STATUS_ESCALATED,
+            STATUS_OPEN,
+            STATUS_ASSIGNED,
+            STATUS_IN_PROGRESS,
+            STATUS_AWAITING_DUAL_COUNT,
+            STATUS_ESCALATED,
         )
         ph = ",".join("?" * len(openish))
         q = (
@@ -291,7 +306,9 @@ class CaseStore:
             "n_overdue": int(overdue),
             "median_hours_to_check": median,
             "sla_hours": self.sla_hours,
-            "n_open": int(df["status"].isin(
-                [STATUS_OPEN, STATUS_ASSIGNED, STATUS_IN_PROGRESS,
-                 STATUS_AWAITING_DUAL_COUNT, STATUS_ESCALATED]).sum()),
+            "n_open": int(
+                df["status"]
+                .isin([STATUS_OPEN, STATUS_ASSIGNED, STATUS_IN_PROGRESS, STATUS_AWAITING_DUAL_COUNT, STATUS_ESCALATED])
+                .sum()
+            ),
         }

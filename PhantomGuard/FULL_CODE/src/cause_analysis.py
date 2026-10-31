@@ -1,5 +1,6 @@
 """Possible-cause hints for alerts. These are heuristics from the data patterns, NOT confirmed causes;
 the store team confirms the actual cause during the physical inspection."""
+
 from __future__ import annotations
 
 import numpy as np
@@ -66,7 +67,13 @@ def synthetic_cause_agreement(alerts: pd.DataFrame, events: pd.DataFrame) -> dic
     thf = m[m["root_cause"].isin(["theft_or_damage", "partial_shrinkage"])]
     return {
         "alerts_matched_to_true_phantoms": int(len(m)),
-        "receiving_error_hint_rate_on_true_receiving_errors": float((rec["possible_cause_code"] == "receiving_error").mean()) if len(rec) else None,
-        "receiving_error_hint_rate_on_true_shrinkage": float((thf["possible_cause_code"] == "receiving_error").mean()) if len(thf) else None,
+        "receiving_error_hint_rate_on_true_receiving_errors": float(
+            (rec["possible_cause_code"] == "receiving_error").mean()
+        )
+        if len(rec)
+        else None,
+        "receiving_error_hint_rate_on_true_shrinkage": float((thf["possible_cause_code"] == "receiving_error").mean())
+        if len(thf)
+        else None,
         "crosstab": tab.to_dict(),
     }

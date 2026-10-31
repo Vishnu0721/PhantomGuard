@@ -1,7 +1,8 @@
 """Phase 0 case sync + SLA metrics."""
+
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pandas as pd
 
@@ -14,14 +15,34 @@ from src.case_service import (
 
 
 def _alerts(day="2026-06-01"):
-    return pd.DataFrame([
-        {"date": pd.Timestamp(day), "store_id": "S1", "sku_id": "A", "rank": 1,
-         "risk_score": 0.9, "product_name": "Item A"},
-        {"date": pd.Timestamp(day), "store_id": "S1", "sku_id": "B", "rank": 2,
-         "risk_score": 0.7, "product_name": "Item B"},
-        {"date": pd.Timestamp(day), "store_id": "S2", "sku_id": "A", "rank": 1,
-         "risk_score": 0.8, "product_name": "Item A"},
-    ])
+    return pd.DataFrame(
+        [
+            {
+                "date": pd.Timestamp(day),
+                "store_id": "S1",
+                "sku_id": "A",
+                "rank": 1,
+                "risk_score": 0.9,
+                "product_name": "Item A",
+            },
+            {
+                "date": pd.Timestamp(day),
+                "store_id": "S1",
+                "sku_id": "B",
+                "rank": 2,
+                "risk_score": 0.7,
+                "product_name": "Item B",
+            },
+            {
+                "date": pd.Timestamp(day),
+                "store_id": "S2",
+                "sku_id": "A",
+                "rank": 1,
+                "risk_score": 0.8,
+                "product_name": "Item A",
+            },
+        ]
+    )
 
 
 def test_sync_from_alerts_idempotent(tmp_path):
@@ -47,16 +68,22 @@ def test_assign_and_transition(tmp_path):
     store.sync_from_alerts(_alerts(), day="2026-06-01", store_ids=["S1"])
     crow = store.get("2026-06-01", "S1", "A")
     store.assign(
-        int(crow["id"]), assignee_user_id="u1", assignee_name="Alex",
-        actor_user_id="u1", actor_role="store_manager",
+        int(crow["id"]),
+        assignee_user_id="u1",
+        assignee_name="Alex",
+        actor_user_id="u1",
+        actor_role="store_manager",
     )
     crow = store.get("2026-06-01", "S1", "A")
     assert crow["status"] == STATUS_ASSIGNED
     assert crow["assignee_name"] == "Alex"
     store.transition(
-        int(crow["id"]), STATUS_COUNTED,
-        actor_user_id="u1", actor_role="store_manager",
-        note="Counted", mark_first_check=True,
+        int(crow["id"]),
+        STATUS_COUNTED,
+        actor_user_id="u1",
+        actor_role="store_manager",
+        note="Counted",
+        mark_first_check=True,
     )
     crow = store.get("2026-06-01", "S1", "A")
     assert crow["status"] == STATUS_COUNTED
@@ -69,7 +96,8 @@ def test_sla_overdue_and_summary(tmp_path):
     # Force SLA due into the past
     import sqlite3
     from contextlib import closing
-    past = (datetime.now(timezone.utc) - timedelta(hours=2)).replace(microsecond=0).isoformat()
+
+    past = (datetime.now(UTC) - timedelta(hours=2)).replace(microsecond=0).isoformat()
     with closing(sqlite3.connect(store.db_path)) as con:
         con.execute("UPDATE cases SET sla_due_at = ?", (past,))
         con.commit()

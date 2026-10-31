@@ -12,6 +12,7 @@ pipeline after pulling these changes before treating the number as final.
 
     py -3.11 scripts/score_dev_window.py --config configs/real.yaml
 """
+
 from __future__ import annotations
 
 import argparse
@@ -21,13 +22,13 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+import pandas as pd  # noqa: E402
+
 from src.anomaly_detection import apply_hybrid_weight, resolve_hybrid_weight  # noqa: E402
 from src.config import Paths, data_path, load_config, resolve  # noqa: E402
 from src.pipeline import export_predictions  # noqa: E402
 from src.ranking import day_to_day_overlap, ensure_k_per_store_day, rank_top_k  # noqa: E402
 from src.utils import read_json, write_json  # noqa: E402
-
-import pandas as pd  # noqa: E402
 
 # Pack README: the official zero-sales-run baseline scores about 0.40 on dev.
 BASELINE_DEV_P20 = 0.40
@@ -46,12 +47,14 @@ def _fairness_slices(score: dict, stores_path: Path | None) -> dict:
         if m.empty:
             continue
         r = m.iloc[0]
-        rows.append({
-            "store_id": str(sid),
-            "precision_at_20": float(p),
-            "format": r.get("format", ""),
-            "city_tier": r.get("city_tier", ""),
-        })
+        rows.append(
+            {
+                "store_id": str(sid),
+                "precision_at_20": float(p),
+                "format": r.get("format", ""),
+                "city_tier": r.get("city_tier", ""),
+            }
+        )
     if not rows:
         return {"available": False, "reason": "no overlapping store ids"}
     frame = pd.DataFrame(rows)
@@ -60,8 +63,7 @@ def _fairness_slices(score: dict, stores_path: Path | None) -> dict:
         if col not in frame.columns or frame[col].fillna("").eq("").all():
             return {}
         g = frame.groupby(col)["precision_at_20"]
-        return {str(k): {"mean_p20": round(float(v.mean()), 4), "n_stores": int(v.size)}
-                for k, v in g}
+        return {str(k): {"mean_p20": round(float(v.mean()), 4), "n_stores": int(v.size)} for k, v in g}
 
     return {
         "available": True,
@@ -91,12 +93,13 @@ def _write_report(paths: Paths, score: dict, extras: dict) -> Path:
         "",
         "## Primary metrics",
         "",
-        f"| Metric | Value |",
-        f"|---|---:|",
+        "| Metric | Value |",
+        "|---|---:|",
         f"| Precision@20 (primary) | {p} |",
         f"| Pack baseline (approx.) | {base:.2f} |",
         f"| vs baseline (pp) | {(p - base) * 100 if p is not None else 'n/a':.2f} |"
-        if p is not None else f"| vs baseline (pp) | n/a |",
+        if p is not None
+        else "| vs baseline (pp) | n/a |",
         f"| Ceiling precision@20 | {ceil} |",
         f"| Share of ceiling | {share} |",
         f"| Row recall | {score.get('row_recall')} |",
@@ -220,8 +223,7 @@ def _write_report(paths: Paths, score: dict, extras: dict) -> Path:
     ts = extras.get("time_slices") or {}
     lines += ["## Time-window slices (Phase 3)", ""]
     if ts.get("available"):
-        lines += ["| Slice | Start | End | P@K (local) | Episode recall | Alerts |",
-                  "|---:|---|---|---:|---:|---:|"]
+        lines += ["| Slice | Start | End | P@K (local) | Episode recall | Alerts |", "|---:|---|---|---:|---:|---:|"]
         for row in ts.get("slices") or []:
             p20 = row.get("precision_at_k_fixed_k")
             er = row.get("event_recall")
@@ -239,8 +241,7 @@ def _write_report(paths: Paths, score: dict, extras: dict) -> Path:
         "## List priority (Phase 1–2)",
         "",
         f"- Enabled: **{bool(lp.get('enabled'))}**",
-        "- Soft multipliers only (early urgency / promo boost / slow demote). "
-        "Missing sales are never treated as zero.",
+        "- Soft multipliers only (early urgency / promo boost / slow demote). Missing sales are never treated as zero.",
         "",
         "## Revenue disclaimer",
         "",
@@ -258,6 +259,7 @@ def main() -> None:
     ap.add_argument("--start", default="2026-06-04")
     ap.add_argument("--end", default="2026-09-02")
     ap.add_argument("--out", default="outputs/submission/R1_predictions_dev.csv")
+    ap.add_argument("--force", action="store_true", help="Allow overwrite when training.pre70_lock is on")
     args = ap.parse_args()
 
     cfg = load_config(args.config)
@@ -265,6 +267,13 @@ def main() -> None:
     meta = read_json(paths.metadata)
     if not meta or not paths.scored_panel.exists():
         sys.exit("Run scripts/run_pipeline.py first so scored_panel.parquet exists.")
+
+    if meta.get("pre70_promoted") and bool((cfg.get("training") or {}).get("pre70_lock", False)) and not args.force:
+        score = read_json(paths.reports / "official_score_dev.json") or {}
+        sys.exit(
+            "pre70_lock: refusing to re-score so official P@20 stays stable "
+            f"(current primary_score={score.get('primary_score')}). Pass --force to override."
+        )
 
     det = meta["primary_detector"]
     fill = bool(cfg["ranking"].get("fill_short_lists", True))
@@ -279,14 +288,29 @@ def main() -> None:
         p = apply_hybrid_weight(p, hybrid_w)
     k = int(cfg["ranking"]["top_k"])
     fp_demote = (cfg.get("ranking") or {}).get("fp_demote")
-    alerts = rank_top_k(p, det, k, fill_short_lists=fill, list_priority_cfg=list_prio,
-                        list_strata_cfg=list_strata, fp_demote_cfg=fp_demote)
+    alerts = rank_top_k(
+        p,
+        det,
+        k,
+        fill_short_lists=fill,
+        list_priority_cfg=list_prio,
+        list_strata_cfg=list_strata,
+        fp_demote_cfg=fp_demote,
+    )
     alerts = ensure_k_per_store_day(
-        alerts, p, det, k, p["date"].unique(), p["store_id"].astype(str).unique(),
+        alerts,
+        p,
+        det,
+        k,
+        p["date"].unique(),
+        p["store_id"].astype(str).unique(),
     )
     from src.protected_shortlist import maybe_apply_protected_shortlist  # noqa: E402
+
     alerts, gate = maybe_apply_protected_shortlist(
-        alerts, cfg, root=Path(__file__).resolve().parents[1],
+        alerts,
+        cfg,
+        root=Path(__file__).resolve().parents[1],
     )
     if gate is not None:
         print(f"Protected shortlist applied (unchanged_order={gate.get('unchanged_order')}).")
@@ -295,8 +319,12 @@ def main() -> None:
     export_cfg["export"] = {
         "path": str(out.relative_to(paths.root) if out.is_relative_to(paths.root) else out),
         "columns": {
-            "date": "date", "store_id": "store_id", "sku_id": "sku_id",
-            "rank": "rank", "confidence": "confidence", "reason": "reasons",
+            "date": "date",
+            "store_id": "store_id",
+            "sku_id": "sku_id",
+            "rank": "rank",
+            "confidence": "confidence",
+            "reason": "reasons",
         },
     }
     # reasons may be absent on scored_panel ranks — export_predictions fills empty if needed
@@ -306,8 +334,10 @@ def main() -> None:
     export_predictions(alerts, export_cfg, out)
     print(f"Wrote {len(alerts):,} rows -> {out}")
     sizes = alerts.groupby(["date", "store_id"]).size()
-    print(f"Store-days: {len(sizes):,} | mean rows: {sizes.mean():.2f} | "
-          f"short (<20): {int((sizes < 20).sum())} | full (20): {int((sizes == 20).sum())}")
+    print(
+        f"Store-days: {len(sizes):,} | mean rows: {sizes.mean():.2f} | "
+        f"short (<20): {int((sizes < 20).sum())} | full (20): {int((sizes == 20).sum())}"
+    )
 
     truth = resolve(Path(cfg["dataset"]["base_dir"]) / "dev_truth.csv")
     evaluator = resolve(cfg["evaluation"]["official_evaluator_path"])
@@ -317,8 +347,7 @@ def main() -> None:
         sys.exit(f"dev_truth.csv not found under {cfg['dataset']['base_dir']}")
     score_out = paths.reports / "official_score_dev.json"
     score_out.parent.mkdir(parents=True, exist_ok=True)
-    cmd = [sys.executable, str(evaluator),
-           "--submission", str(out), "--truth", str(truth), "--out", str(score_out)]
+    cmd = [sys.executable, str(evaluator), "--submission", str(out), "--truth", str(truth), "--out", str(score_out)]
     print("Running:", " ".join(cmd))
     proc = subprocess.run(cmd, capture_output=True, text=True, cwd=str(evaluator.parent))
     print(proc.stdout)
@@ -329,8 +358,7 @@ def main() -> None:
 
     score = read_json(score_out) or {}
     leakage = (meta.get("supervised") or {}).get("leakage_protocol") or (
-        "Early stopping / class-weight use injection labels on val only; "
-        "public labels do not mark validation rows."
+        "Early stopping / class-weight use injection labels on val only; public labels do not mark validation rows."
     )
     # Phase 3 — local episode timing + time thirds (same alerts; not a second official CLI run).
     from src.evaluation import (
@@ -377,9 +405,11 @@ def main() -> None:
     print(f"Saved full report -> {report}")
     if score.get("primary_score") is not None:
         p20 = float(score["primary_score"])
-        print(f"PRIMARY precision@20 = {p20:.4f}  |  baseline~{BASELINE_DEV_P20:.2f}  |  "
-              f"ceiling={score.get('ceiling_precision_at_20')}  |  "
-              f"share_of_ceiling={score.get('primary_score_as_share_of_ceiling')}")
+        print(
+            f"PRIMARY precision@20 = {p20:.4f}  |  baseline~{BASELINE_DEV_P20:.2f}  |  "
+            f"ceiling={score.get('ceiling_precision_at_20')}  |  "
+            f"share_of_ceiling={score.get('primary_score_as_share_of_ceiling')}"
+        )
 
 
 if __name__ == "__main__":

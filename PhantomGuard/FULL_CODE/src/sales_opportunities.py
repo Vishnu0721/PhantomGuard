@@ -11,9 +11,11 @@ Diagnosis table (from the Phase-3 brief):
   4. Sales missing or stale                → data issue → verify reporting
   5. Repeated verified theft/damage        → preventable loss → process review
 """
+
 from __future__ import annotations
 
-from typing import Any, Mapping
+from collections.abc import Mapping
+from typing import Any
 
 import numpy as np
 import pandas as pd
@@ -63,10 +65,10 @@ DIAGNOSES = {
 }
 
 # Tunable cuts — documented; not ML.
-MIN_EXPECTED_WINDOW = 3.0          # need enough expected volume to call a gap
-UNDERPERFORM_RATIO = 0.5           # actual < 50% of expected (observed days)
-WEAK_DEMAND_EXPECTED = 1.0         # expected over window still tiny
-MISSING_SHARE = 0.5                # half+ days without observed sales
+MIN_EXPECTED_WINDOW = 3.0  # need enough expected volume to call a gap
+UNDERPERFORM_RATIO = 0.5  # actual < 50% of expected (observed days)
+WEAK_DEMAND_EXPECTED = 1.0  # expected over window still tiny
+MISSING_SHARE = 0.5  # half+ days without observed sales
 
 
 def _f(row: Mapping[str, Any], key: str, default=np.nan):
@@ -129,7 +131,11 @@ def diagnose_opportunity(
         }
 
     # 2 — shelf was verified present / findable, but sales still lag expected
-    if latest_outcome in SHELF_OK_OUTCOMES and expected >= MIN_EXPECTED_WINDOW and actual < expected * UNDERPERFORM_RATIO:
+    if (
+        latest_outcome in SHELF_OK_OUTCOMES
+        and expected >= MIN_EXPECTED_WINDOW
+        and actual < expected * UNDERPERFORM_RATIO
+    ):
         code = "demand_or_merch"
         d = DIAGNOSES[code]
         return {
@@ -155,9 +161,12 @@ def diagnose_opportunity(
         }
 
     # 1 — stock positive, sales well below expected → possible shelf gap
-    if (not np.isnan(on_hand) and on_hand >= 1
-            and expected >= MIN_EXPECTED_WINDOW
-            and actual < expected * UNDERPERFORM_RATIO):
+    if (
+        not np.isnan(on_hand)
+        and on_hand >= 1
+        and expected >= MIN_EXPECTED_WINDOW
+        and actual < expected * UNDERPERFORM_RATIO
+    ):
         code = "shelf_availability"
         d = DIAGNOSES[code]
         return {
@@ -212,11 +221,13 @@ def enrich_opportunities(
     rows = []
     for rec in out.to_dict("records"):
         key = (str(rec["store_id"]), str(rec["sku_id"]))
-        rows.append(diagnose_opportunity(
-            rec,
-            latest_outcome=latest_outcome.get(key),
-            n_loss_audits=loss_counts.get(key, 0),
-        ))
+        rows.append(
+            diagnose_opportunity(
+                rec,
+                latest_outcome=latest_outcome.get(key),
+                n_loss_audits=loss_counts.get(key, 0),
+            )
+        )
     return pd.concat([out.reset_index(drop=True), pd.DataFrame(rows)], axis=1)
 
 

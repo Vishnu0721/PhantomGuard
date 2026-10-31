@@ -6,9 +6,11 @@ before Top-K — never a hard ban, never touches labels or shipped models.
 
 Disabled unless ranking.fp_demote.enabled is true.
 """
+
 from __future__ import annotations
 
-from typing import Any, Mapping
+from collections.abc import Mapping
+from typing import Any
 
 import numpy as np
 import pandas as pd
@@ -46,16 +48,31 @@ def fp_demote_multipliers(df: pd.DataFrame, fp_demote_cfg: Mapping[str, Any] | N
     if n == 0 or not cfg.get("enabled"):
         return mult
 
-    peer = pd.to_numeric(df["peer_ratio_7"], errors="coerce").to_numpy(dtype=float) \
-        if "peer_ratio_7" in df.columns else np.full(n, np.nan)
-    frozen = pd.to_numeric(df["stock_unchanged_days"], errors="coerce").to_numpy(dtype=float) \
-        if "stock_unchanged_days" in df.columns else np.full(n, np.nan)
-    streak = pd.to_numeric(df["zero_streak"], errors="coerce").to_numpy(dtype=float) \
-        if "zero_streak" in df.columns else np.full(n, np.nan)
-    cover = pd.to_numeric(df["days_of_cover"], errors="coerce").to_numpy(dtype=float) \
-        if "days_of_cover" in df.columns else np.full(n, np.nan)
-    band = df["velocity_band"].astype(str).to_numpy() if "velocity_band" in df.columns \
+    peer = (
+        pd.to_numeric(df["peer_ratio_7"], errors="coerce").to_numpy(dtype=float)
+        if "peer_ratio_7" in df.columns
+        else np.full(n, np.nan)
+    )
+    frozen = (
+        pd.to_numeric(df["stock_unchanged_days"], errors="coerce").to_numpy(dtype=float)
+        if "stock_unchanged_days" in df.columns
+        else np.full(n, np.nan)
+    )
+    streak = (
+        pd.to_numeric(df["zero_streak"], errors="coerce").to_numpy(dtype=float)
+        if "zero_streak" in df.columns
+        else np.full(n, np.nan)
+    )
+    cover = (
+        pd.to_numeric(df["days_of_cover"], errors="coerce").to_numpy(dtype=float)
+        if "days_of_cover" in df.columns
+        else np.full(n, np.nan)
+    )
+    band = (
+        df["velocity_band"].astype(str).to_numpy()
+        if "velocity_band" in df.columns
         else np.array([""] * n, dtype=object)
+    )
 
     min_peer = float(cfg.get("min_peer_ratio_7", 0.85))
     min_frozen = float(cfg.get("min_stock_unchanged_days", 10))
@@ -65,9 +82,12 @@ def fp_demote_multipliers(df: pd.DataFrame, fp_demote_cfg: Mapping[str, Any] | N
     demote = float(np.clip(float(cfg.get("score_mult", 0.90)), float(cfg.get("min_mult", 0.05)), 1.0))
 
     hit = (
-        np.isfinite(peer) & (peer >= min_peer)
-        & np.isfinite(frozen) & (frozen >= min_frozen)
-        & np.isfinite(streak) & (streak >= min_streak)
+        np.isfinite(peer)
+        & (peer >= min_peer)
+        & np.isfinite(frozen)
+        & (frozen >= min_frozen)
+        & np.isfinite(streak)
+        & (streak >= min_streak)
     )
     if min_cover > 0:
         hit = hit & np.isfinite(cover) & (cover >= min_cover)

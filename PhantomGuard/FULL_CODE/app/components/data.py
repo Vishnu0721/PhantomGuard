@@ -1,4 +1,5 @@
 """Cached data access for the dashboard. Reads pipeline outputs only (never hidden labels)."""
+
 from __future__ import annotations
 
 import sys
@@ -18,6 +19,7 @@ from src.audit_service import AuditStore  # noqa: E402
 from src.auth import IdentityStore  # noqa: E402
 from src.case_service import CaseStore  # noqa: E402
 from src.config import Paths, load_config, resolve  # noqa: E402
+from src.cspi_store import CspiStore  # noqa: E402
 from src.dual_count import DualCountStore  # noqa: E402
 from src.escalation import EscalationStore  # noqa: E402
 from src.loss_review import LossReviewStore  # noqa: E402
@@ -40,14 +42,24 @@ def get_audit_store() -> AuditStore:
 
 
 @st.cache_resource
+def get_cspi_store() -> CspiStore:
+    """CSPI review status — same audit SQLite file, separate table (ops only)."""
+    return CspiStore(resolve(get_config()["app"]["audit_db"]))
+
+
+@st.cache_resource
 def get_opportunity_store() -> OpportunityDecisionStore:
     """Soft Sales Opportunities decisions — same SQLite file as audits, separate table."""
     return OpportunityDecisionStore(resolve(get_config()["app"]["audit_db"]))
 
 
-@st.cache_resource
 def get_identity_store() -> IdentityStore:
-    """Auth DB is separate from inspection audits (Phase 0)."""
+    """Auth DB is separate from inspection audits (Phase 0).
+
+    Not cached: Streamlit's cache_resource can keep an old IdentityStore class
+    across auth.py reloads (missing register/reset methods until full restart).
+    Construction is cheap (path + SQLite open per call).
+    """
     cfg = get_config()
     app = cfg.get("app") or {}
     auth_path = app.get("auth_db") or str(Path(app["audit_db"]).with_name("auth.db"))
@@ -95,6 +107,15 @@ def get_adjustment_store() -> AdjustmentProposalStore:
 def get_escalation_store() -> EscalationStore:
     return EscalationStore(resolve(get_config()["app"]["audit_db"]))
 
+
+@st.cache_resource
+def get_manager_message_store():
+    """Wave D peer-message drafts — same audit SQLite, separate table."""
+    from src.manager_messages import ManagerMessageStore
+
+    return ManagerMessageStore(resolve(get_config()["app"]["audit_db"]))
+
+
 def _mtime(path: Path) -> float:
     return path.stat().st_mtime if path.exists() else 0.0
 
@@ -119,11 +140,25 @@ def _load_alerts_resource(path: str, mtime: float) -> pd.DataFrame:
     """
     df = pd.read_parquet(path)
     df["date"] = pd.to_datetime(df["date"])
-    for c in ("store_id", "sku_id", "product_name", "category", "velocity_band", "store_name", "city", "state",
-              "format", "brand", "subcategory", "pack_size", "possible_cause_label"):
+    for c in (
+        "store_id",
+        "sku_id",
+        "product_name",
+        "category",
+        "velocity_band",
+        "store_name",
+        "city",
+        "state",
+        "format",
+        "brand",
+        "subcategory",
+        "pack_size",
+        "possible_cause_label",
+    ):
         if c in df.columns:
             df[c] = df[c].astype(str).replace({"nan": ""})
     from src.quarantine import tag_alert_lanes
+
     return tag_alert_lanes(df)
 
 
@@ -170,6 +205,49 @@ def load_supply() -> pd.DataFrame:
     return _load_supply(str(p), _mtime(p))
 
 
+@st.cache_data(show_spinner=False)
+def _cspi_members(path: str, mtime: float, day: str, sku_id: str, max_peer: float) -> pd.DataFrame:
+    """Quiet candidate stores for one SKU-day (CSPI members). Read-only panel query."""
+    q = f"""
+    SELECT date, CAST(store_id AS VARCHAR) AS store_id, CAST(sku_id AS VARCHAR) AS sku_id,
+           store_name, on_hand, units_sold, peer_ratio_7, promo_flag, stock_unchanged_days, zero_streak
+    FROM read_parquet('{path}')
+    WHERE CAST(date AS DATE) = CAST(? AS DATE)
+      AND CAST(sku_id AS VARCHAR) = ?
+      AND candidate = true
+      AND peer_ratio_7 IS NOT NULL
+      AND peer_ratio_7 < ?
+    ORDER BY store_id
+    """
+    try:
+        df = duckdb.execute(q, [day, str(sku_id), float(max_peer)]).df()
+    except Exception:
+        # Older panels may lack some columns — fall back to minimal select
+        q2 = f"""
+        SELECT date, CAST(store_id AS VARCHAR) AS store_id, CAST(sku_id AS VARCHAR) AS sku_id,
+               peer_ratio_7
+        FROM read_parquet('{path}')
+        WHERE CAST(date AS DATE) = CAST(? AS DATE)
+          AND CAST(sku_id AS VARCHAR) = ?
+          AND candidate = true
+          AND peer_ratio_7 IS NOT NULL
+          AND peer_ratio_7 < ?
+        ORDER BY store_id
+        """
+        df = duckdb.execute(q2, [day, str(sku_id), float(max_peer)]).df()
+    if len(df):
+        df["date"] = pd.to_datetime(df["date"])
+    return df
+
+
+def load_cspi_members(day, sku_id: str, max_peer: float = 0.4) -> pd.DataFrame:
+    p = get_paths().scored_panel
+    if not p.exists():
+        return pd.DataFrame()
+    day_s = pd.Timestamp(day).strftime("%Y-%m-%d")
+    return _cspi_members(str(p).replace("\\", "/"), _mtime(p), day_s, str(sku_id), float(max_peer))
+
+
 def pipeline_ready() -> bool:
     paths = get_paths()
     return paths.metadata.exists() and (paths.processed / "alerts.parquet").exists() and paths.scored_panel.exists()
@@ -202,8 +280,10 @@ def load_series(store_id: str, sku_id: str) -> pd.DataFrame:
 
 @st.cache_data(show_spinner=False)
 def _peers(path: str, mtime: float, sku_id: str) -> pd.DataFrame:
-    q = (f"SELECT date, CAST(store_id AS VARCHAR) AS store_id, units_sold, expected_units FROM read_parquet('{path}') "
-         f"WHERE CAST(sku_id AS VARCHAR) = ? ORDER BY date")
+    q = (
+        f"SELECT date, CAST(store_id AS VARCHAR) AS store_id, units_sold, expected_units FROM read_parquet('{path}') "
+        f"WHERE CAST(sku_id AS VARCHAR) = ? ORDER BY date"
+    )
     df = duckdb.execute(q, [sku_id]).df()
     df["date"] = pd.to_datetime(df["date"])
     return df
@@ -219,9 +299,11 @@ def _sku_index(path: str, mtime: float) -> pd.DataFrame:
     cols = set(duckdb.execute(f"SELECT * FROM read_parquet('{path}') LIMIT 0").df().columns)
     opt = [c for c in ("store_name", "city", "state", "brand", "pack_size") if c in cols]
     extra = "".join(f", CAST({c} AS VARCHAR) AS {c}" for c in opt)
-    q = (f"SELECT DISTINCT CAST(store_id AS VARCHAR) AS store_id, CAST(sku_id AS VARCHAR) AS sku_id, "
-         f"CAST(product_name AS VARCHAR) AS product_name, CAST(category AS VARCHAR) AS category{extra} "
-         f"FROM read_parquet('{path}') ORDER BY store_id, sku_id")
+    q = (
+        f"SELECT DISTINCT CAST(store_id AS VARCHAR) AS store_id, CAST(sku_id AS VARCHAR) AS sku_id, "
+        f"CAST(product_name AS VARCHAR) AS product_name, CAST(category AS VARCHAR) AS category{extra} "
+        f"FROM read_parquet('{path}') ORDER BY store_id, sku_id"
+    )
     return duckdb.execute(q).df()
 
 
@@ -229,6 +311,7 @@ def _sku_index(path: str, mtime: float) -> pd.DataFrame:
 def load_store_master() -> pd.DataFrame:
     """Store master with city and state when the dataset supplies them."""
     from src.data_loader import load_table
+
     try:
         df = load_table(get_config(), "stores")
     except Exception:
@@ -247,6 +330,7 @@ def load_store_master() -> pd.DataFrame:
 def product_master() -> pd.DataFrame:
     """Item master as supplied (barcode, MRP, ...) - empty when the dataset has no products file."""
     from src.data_loader import load_table
+
     try:
         df = load_table(get_config(), "products")
     except Exception:
@@ -370,7 +454,10 @@ def load_sales_opportunities(
         return pd.DataFrame()
     day_iso = pd.Timestamp(day).strftime("%Y-%m-%d")
     return _sales_opportunities(
-        str(p).replace("\\", "/"), _mtime(p), day_iso, int(lookback_days),
+        str(p).replace("\\", "/"),
+        _mtime(p),
+        day_iso,
+        int(lookback_days),
         None if not store_id or store_id == "All stores" else str(store_id),
         int(limit),
     )
@@ -443,17 +530,27 @@ def _post_check_metrics(
         start = pd.Timestamp(r.alert_date) + pd.Timedelta(days=1)
         end = pd.Timestamp(r.alert_date) + pd.Timedelta(days=window_days)
         sub = panel[
-            (panel["store_id"] == r.store_id) & (panel["sku_id"] == r.sku_id)
-            & (panel["date"] >= start) & (panel["date"] <= end)
+            (panel["store_id"] == r.store_id)
+            & (panel["sku_id"] == r.sku_id)
+            & (panel["date"] >= start)
+            & (panel["date"] <= end)
         ]
         n_days = int(len(sub))
         if n_days == 0:
-            rows.append({
-                "store_id": r.store_id, "sku_id": r.sku_id, "alert_date": r.alert_date,
-                "actual_units": 0.0, "expected_units": 0.0,
-                "n_days": 0, "n_observed": 0, "n_missing": 0,
-                "on_hand_end": np.nan, "window_days": window_days,
-            })
+            rows.append(
+                {
+                    "store_id": r.store_id,
+                    "sku_id": r.sku_id,
+                    "alert_date": r.alert_date,
+                    "actual_units": 0.0,
+                    "expected_units": 0.0,
+                    "n_days": 0,
+                    "n_observed": 0,
+                    "n_missing": 0,
+                    "on_hand_end": np.nan,
+                    "window_days": window_days,
+                }
+            )
             continue
         obs = sub["sales_observed"].fillna(False).astype(bool)
         n_observed = int(obs.sum())
@@ -463,13 +560,20 @@ def _post_check_metrics(
         # on_hand on last day in window (system stock — not proof of shelf availability)
         last = sub.sort_values("date").iloc[-1]
         on_end = last["on_hand"] if pd.notna(last.get("on_hand")) else np.nan
-        rows.append({
-            "store_id": r.store_id, "sku_id": r.sku_id, "alert_date": r.alert_date,
-            "actual_units": actual, "expected_units": expected,
-            "n_days": n_days, "n_observed": n_observed, "n_missing": n_missing,
-            "on_hand_end": float(on_end) if on_end == on_end else np.nan,
-            "window_days": window_days,
-        })
+        rows.append(
+            {
+                "store_id": r.store_id,
+                "sku_id": r.sku_id,
+                "alert_date": r.alert_date,
+                "actual_units": actual,
+                "expected_units": expected,
+                "n_days": n_days,
+                "n_observed": n_observed,
+                "n_missing": n_missing,
+                "on_hand_end": float(on_end) if on_end == on_end else np.nan,
+                "window_days": window_days,
+            }
+        )
     return pd.DataFrame(rows)
 
 
@@ -484,13 +588,19 @@ def load_post_check_metrics(audits: pd.DataFrame, window_days: int | None = None
         return pd.DataFrame()
     need = audits[["store_id", "sku_id", "alert_date"]].drop_duplicates()
     pairs = [
-        {"store_id": str(r.store_id), "sku_id": str(r.sku_id),
-         "alert_date": pd.Timestamp(r.alert_date).strftime("%Y-%m-%d")}
+        {
+            "store_id": str(r.store_id),
+            "sku_id": str(r.sku_id),
+            "alert_date": pd.Timestamp(r.alert_date).strftime("%Y-%m-%d"),
+        }
         for r in need.itertuples(index=False)
     ]
     pairs_key = json.dumps(sorted(pairs, key=lambda x: (x["alert_date"], x["store_id"], x["sku_id"])))
     return _post_check_metrics(
-        str(p).replace("\\", "/"), _mtime(p), pairs_key, int(window_days or POST_CHECK_DAYS),
+        str(p).replace("\\", "/"),
+        _mtime(p),
+        pairs_key,
+        int(window_days or POST_CHECK_DAYS),
     )
 
 
@@ -520,11 +630,15 @@ def load_public_dev_score() -> dict:
                         data["shortlist_precision"] = extras["shortlist_precision"]
                     if extras.get("experiment_id"):
                         data["experiment_id"] = extras["experiment_id"]
-                except Exception:
-                    pass
+                except Exception as exc:
+                    import logging
+
+                    logging.getLogger(__name__).debug("optional score extras skipped: %s", exc)
             return data
-        except Exception:
-            pass
+        except Exception as exc:
+            import logging
+
+            logging.getLogger(__name__).warning("live official_score_dev.json unreadable: %s", exc)
     snap = ROOT / "docs" / "public_dev_score.json"
     if snap.exists():
         try:
@@ -532,8 +646,10 @@ def load_public_dev_score() -> dict:
             data["_source"] = "snapshot"
             data["_path"] = str(snap)
             return data
-        except Exception:
-            pass
+        except Exception as exc:
+            import logging
+
+            logging.getLogger(__name__).warning("docs/public_dev_score.json unreadable: %s", exc)
     return {}
 
 

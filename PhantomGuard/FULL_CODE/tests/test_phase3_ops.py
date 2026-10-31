@@ -1,4 +1,5 @@
 """Phase 3 — holdout, backups, signed export, error budget, ops API smoke."""
+
 from __future__ import annotations
 
 import json
@@ -6,7 +7,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from src.app_db import backup_sqlite, backend_kind
+from src.app_db import backend_kind, backup_sqlite
 from src.holdout import ARM_CONTROL, ARM_EXCLUDED, ARM_TREATMENT, holdout_summary, tag_holdout_arms
 from src.ops_monitor import build_health_snapshot, error_budget
 from src.quarantine import LANE_ACTIONABLE, LANE_QUARANTINE, tag_alert_lanes
@@ -14,11 +15,13 @@ from src.signed_export import verify_manifest, write_signed_pack
 
 
 def test_holdout_excludes_urgent_and_is_stable():
-    df = pd.DataFrame([
-        {"store_id": "S1", "sku_id": "A", "alert_rank": 1},
-        {"store_id": "S1", "sku_id": "B", "alert_rank": 12},
-        {"store_id": "S1", "sku_id": "C", "alert_rank": 15},
-    ])
+    df = pd.DataFrame(
+        [
+            {"store_id": "S1", "sku_id": "A", "alert_rank": 1},
+            {"store_id": "S1", "sku_id": "B", "alert_rank": 12},
+            {"store_id": "S1", "sku_id": "C", "alert_rank": 15},
+        ]
+    )
     a = tag_holdout_arms(df, holdout_share=0.5, urgent_rank_max=5)
     b = tag_holdout_arms(df, holdout_share=0.5, urgent_rank_max=5)
     assert a.loc[0, "holdout_arm"] == ARM_EXCLUDED
@@ -37,12 +40,13 @@ def test_holdout_confirmed_keys_excluded():
 def test_sqlite_backup_and_retention(tmp_path: Path):
     db = tmp_path / "audit.db"
     import sqlite3
+
     with sqlite3.connect(db) as con:
         con.execute("CREATE TABLE t (id INTEGER)")
         con.commit()
     backup_dir = tmp_path / "backups"
     r1 = backup_sqlite(db, backup_dir=backup_dir, keep=2)
-    r2 = backup_sqlite(db, backup_dir=backup_dir, keep=2)
+    backup_sqlite(db, backup_dir=backup_dir, keep=2)
     r3 = backup_sqlite(db, backup_dir=backup_dir, keep=2)
     assert r1["ok"] and r3["ok"]
     assert len(list(backup_dir.glob("audit_*.db"))) <= 2
@@ -69,7 +73,11 @@ def test_signed_export_roundtrip(tmp_path: Path):
 
 def test_error_budget_burns_on_stale():
     b = error_budget(
-        stale=True, missing_alerts=False, case_sync_ok=True, sla_overdue=0, sla_open=10,
+        stale=True,
+        missing_alerts=False,
+        case_sync_ok=True,
+        sla_overdue=0,
+        sla_open=10,
     )
     assert not b["ok"] and "stale_scores" in b["burns"]
     health = build_health_snapshot(
@@ -81,12 +89,14 @@ def test_error_budget_burns_on_stale():
 
 
 def test_quarantine_vectorized_matches_helper():
-    df = pd.DataFrame([
-        {"store_id": "S1", "sku_id": "A", "caveats": "PEERS_ALSO_LOW: x", "reasons": "ZERO"},
-        {"store_id": "S1", "sku_id": "B", "caveats": "", "reasons": "ZERO_STREAK"},
-        {"store_id": "S1", "sku_id": "C", "list_tier": "closure_pad", "caveats": "", "reasons": ""},
-        {"store_id": "S1", "sku_id": "D", "caveats": "", "reasons": "", "sales_observed": False},
-    ])
+    df = pd.DataFrame(
+        [
+            {"store_id": "S1", "sku_id": "A", "caveats": "PEERS_ALSO_LOW: x", "reasons": "ZERO"},
+            {"store_id": "S1", "sku_id": "B", "caveats": "", "reasons": "ZERO_STREAK"},
+            {"store_id": "S1", "sku_id": "C", "list_tier": "closure_pad", "caveats": "", "reasons": ""},
+            {"store_id": "S1", "sku_id": "D", "caveats": "", "reasons": "", "sales_observed": False},
+        ]
+    )
     out = tag_alert_lanes(df)
     assert out.loc[0, "lane"] == LANE_QUARANTINE
     assert out.loc[1, "lane"] == LANE_ACTIONABLE

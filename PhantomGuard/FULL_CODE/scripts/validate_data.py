@@ -1,4 +1,5 @@
 """Load the configured dataset, write the validation report and build the processed panel."""
+
 from __future__ import annotations
 
 import argparse

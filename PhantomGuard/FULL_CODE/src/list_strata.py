@@ -11,9 +11,11 @@ Precision protection (non-negotiable for this module):
 
 Does not use labels. Missing sales are never treated as zero here.
 """
+
 from __future__ import annotations
 
-from typing import Any, Mapping
+from collections.abc import Mapping
+from typing import Any
 
 import numpy as np
 import pandas as pd
@@ -58,17 +60,30 @@ def early_candidate_mask(df: pd.DataFrame, strata_cfg: Mapping[str, Any] | None)
     if n == 0 or not cfg.get("enabled"):
         return np.zeros(n, dtype=bool)
     e = cfg["early"]
-    streak = pd.to_numeric(df["zero_streak"], errors="coerce").to_numpy(dtype=float) \
-        if "zero_streak" in df.columns else np.full(n, np.nan)
-    surprise = pd.to_numeric(df["surprise"], errors="coerce").to_numpy(dtype=float) \
-        if "surprise" in df.columns else np.full(n, np.nan)
-    base = pd.to_numeric(df["base_rate"], errors="coerce").to_numpy(dtype=float) \
-        if "base_rate" in df.columns else np.full(n, np.nan)
-    band = df["velocity_band"].astype(str).to_numpy() if "velocity_band" in df.columns \
+    streak = (
+        pd.to_numeric(df["zero_streak"], errors="coerce").to_numpy(dtype=float)
+        if "zero_streak" in df.columns
+        else np.full(n, np.nan)
+    )
+    surprise = (
+        pd.to_numeric(df["surprise"], errors="coerce").to_numpy(dtype=float)
+        if "surprise" in df.columns
+        else np.full(n, np.nan)
+    )
+    base = (
+        pd.to_numeric(df["base_rate"], errors="coerce").to_numpy(dtype=float)
+        if "base_rate" in df.columns
+        else np.full(n, np.nan)
+    )
+    band = (
+        df["velocity_band"].astype(str).to_numpy()
+        if "velocity_band" in df.columns
         else np.array([""] * n, dtype=object)
+    )
 
-    ok_streak = np.isfinite(streak) & (streak >= float(e.get("min_streak", 1))) \
-        & (streak <= float(e.get("max_streak", 3)))
+    ok_streak = (
+        np.isfinite(streak) & (streak >= float(e.get("min_streak", 1))) & (streak <= float(e.get("max_streak", 3)))
+    )
     ok_sur = np.isfinite(surprise) & (surprise >= float(e.get("min_surprise", 1.8)))
     ok_base = np.isfinite(base) & (base >= float(e.get("min_base_rate", 0.8)))
     bands = set(e.get("velocity_bands") or ["fast", "medium"])
@@ -150,26 +165,22 @@ def apply_list_strata(
     safe_pick = safe_pick.copy()
     safe_pick["list_tier"] = "strata_safe"
 
-    taken = set(zip(safe_pick["date"], safe_pick["store_id"], safe_pick["sku_id"]))
+    taken = set(zip(safe_pick["date"], safe_pick["store_id"], safe_pick["sku_id"], strict=False))
 
     # --- Early pool: gated, not already taken, and not much weaker than safe tail ---
     early_pool = c.loc[early_ok].copy()
     if len(early_pool):
-        keys = list(zip(early_pool["date"], early_pool["store_id"], early_pool["sku_id"]))
+        keys = list(zip(early_pool["date"], early_pool["store_id"], early_pool["sku_id"], strict=False))
         early_pool = early_pool.loc[[key not in taken for key in keys]]
     ratio = float(cfg["early"].get("min_score_ratio_vs_safe_tail", 0.90))
     ratio = float(np.clip(ratio, 0.0, 1.5))
     if len(early_pool) and len(safe_pick) and ratio > 0:
-        safe_tail = (
-            safe_pick.groupby(["date", "store_id"], sort=False)["score"]
-            .min()
-            .rename("_safe_tail")
-        )
+        safe_tail = safe_pick.groupby(["date", "store_id"], sort=False)["score"].min().rename("_safe_tail")
         early_pool = early_pool.merge(safe_tail, on=["date", "store_id"], how="left")
         floor = pd.to_numeric(early_pool["_safe_tail"], errors="coerce").fillna(0.0) * ratio
-        early_pool = early_pool[
-            pd.to_numeric(early_pool["score"], errors="coerce").fillna(-1e18) >= floor
-        ].drop(columns=["_safe_tail"])
+        early_pool = early_pool[pd.to_numeric(early_pool["score"], errors="coerce").fillna(-1e18) >= floor].drop(
+            columns=["_safe_tail"]
+        )
     early_pick = early_pool.iloc[0:0].copy()
     if len(early_pool) and early_n > 0:
         early_sorted = _early_sort_key(early_pool, bool(cfg["early"].get("prefer_promo", True)))
@@ -190,7 +201,7 @@ def apply_list_strata(
     short = need[need > 0]
     if len(short):
         rest = c.copy()
-        keys = list(zip(rest["date"], rest["store_id"], rest["sku_id"]))
+        keys = list(zip(rest["date"], rest["store_id"], rest["sku_id"], strict=False))
         rest = rest.loc[[key not in taken for key in keys]]
         # Prefer shelf-preferred leftovers first.
         rest_pref = rest.loc[pref.reindex(rest.index).fillna(False).to_numpy()]

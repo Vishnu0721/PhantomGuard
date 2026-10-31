@@ -12,6 +12,7 @@ Preferred rows take the first ranks. When fill_short_lists is True (default), re
 slots are filled from those routed-off candidates so every store-day reaches K whenever
 enough eligible candidates exist (official evaluate.py still divides by K for short lists).
 """
+
 from __future__ import annotations
 
 import numpy as np
@@ -22,12 +23,41 @@ CHAIN_PEER_MAX = 0.4
 # Same cut as closure.zero_share_threshold. A store this quiet is not preferred for a shelf list.
 STORE_SILENT_SHARE = 0.7
 
-BASE_COLS = ["date", "store_id", "store_name", "city", "state", "format", "sku_id", "product_name", "brand", "category",
-             "subcategory", "pack_size", "unit_price", "on_hand", "units_sold",
-             "zero_streak", "streak_start_date", "expected_units", "expected_units_in_streak", "surprise",
-             "base_rate", "velocity_band", "peer_ratio_7", "store_zero_share", "trend_ratio",
-             "stock_unchanged_days", "days_since_receipt", "receipt_before_streak", "promo_days_in_streak",
-             "holiday_in_streak", "days_of_cover", "est_value_missed", "split"]
+BASE_COLS = [
+    "date",
+    "store_id",
+    "store_name",
+    "city",
+    "state",
+    "format",
+    "sku_id",
+    "product_name",
+    "brand",
+    "category",
+    "subcategory",
+    "pack_size",
+    "unit_price",
+    "on_hand",
+    "units_sold",
+    "zero_streak",
+    "streak_start_date",
+    "expected_units",
+    "expected_units_in_streak",
+    "surprise",
+    "base_rate",
+    "velocity_band",
+    "peer_ratio_7",
+    "store_zero_share",
+    "trend_ratio",
+    "stock_unchanged_days",
+    "days_since_receipt",
+    "receipt_before_streak",
+    "promo_days_in_streak",
+    "holiday_in_streak",
+    "days_of_cover",
+    "est_value_missed",
+    "split",
+]
 
 
 def shelf_mask(df: pd.DataFrame) -> pd.Series:
@@ -45,8 +75,7 @@ def shelf_mask(df: pd.DataFrame) -> pd.Series:
 def chain_supply_table(p: pd.DataFrame, detector: str) -> pd.DataFrame:
     """One row per item-day that is quiet across other stores. Not a per-store shelf check."""
     score_col = f"score_{detector}"
-    empty = pd.DataFrame(columns=["date", "sku_id", "product_name", "category", "n_stores",
-                                  "peer_ratio_7", "score"])
+    empty = pd.DataFrame(columns=["date", "sku_id", "product_name", "category", "n_stores", "peer_ratio_7", "score"])
     if "peer_ratio_7" not in p.columns or score_col not in p.columns or "candidate" not in p.columns:
         return empty
     peer = pd.to_numeric(p["peer_ratio_7"], errors="coerce")
@@ -55,8 +84,11 @@ def chain_supply_table(p: pd.DataFrame, detector: str) -> pd.DataFrame:
     mask &= np.isfinite(score.to_numpy(dtype=float))
     if "store_id" not in p.columns:
         return empty
-    cols = [c for c in ("date", "sku_id", "store_id", "product_name", "category", "peer_ratio_7", score_col)
-            if c in p.columns]
+    cols = [
+        c
+        for c in ("date", "sku_id", "store_id", "product_name", "category", "peer_ratio_7", score_col)
+        if c in p.columns
+    ]
     c = p.loc[mask, cols].copy()
     if c.empty:
         return empty
@@ -64,32 +96,46 @@ def chain_supply_table(p: pd.DataFrame, detector: str) -> pd.DataFrame:
     c["store_id"] = c["store_id"].astype(str)
     rows = []
     for (date, sku), g in c.groupby(["date", "sku_id"], sort=False):
-        rows.append({
-            "date": date, "sku_id": sku,
-            "product_name": g["product_name"].iloc[0] if "product_name" in g.columns else "",
-            "category": g["category"].iloc[0] if "category" in g.columns else "",
-            "n_stores": int(g["store_id"].nunique()),
-            "peer_ratio_7": float(pd.to_numeric(g["peer_ratio_7"], errors="coerce").median()),
-            "score": float(pd.to_numeric(g[score_col], errors="coerce").max()),
-        })
+        rows.append(
+            {
+                "date": date,
+                "sku_id": sku,
+                "product_name": g["product_name"].iloc[0] if "product_name" in g.columns else "",
+                "category": g["category"].iloc[0] if "category" in g.columns else "",
+                "n_stores": int(g["store_id"].nunique()),
+                "peer_ratio_7": float(pd.to_numeric(g["peer_ratio_7"], errors="coerce").median()),
+                "score": float(pd.to_numeric(g[score_col], errors="coerce").max()),
+            }
+        )
     out = pd.DataFrame(rows)
-    return out.sort_values(["date", "score", "sku_id"], ascending=[True, False, True],
-                           kind="mergesort").reset_index(drop=True)
+    return out.sort_values(["date", "score", "sku_id"], ascending=[True, False, True], kind="mergesort").reset_index(
+        drop=True
+    )
 
 
 def _sort_key_frame(c: pd.DataFrame) -> pd.DataFrame:
     if "est_value_missed" not in c.columns:
         c = c.copy()
         c["est_value_missed"] = 0.0
-    return c.sort_values(["date", "store_id", "score", "est_value_missed", "sku_id"],
-                         ascending=[True, True, False, False, True], kind="mergesort")
+    return c.sort_values(
+        ["date", "store_id", "score", "est_value_missed", "sku_id"],
+        ascending=[True, True, False, False, True],
+        kind="mergesort",
+    )
 
 
-def rank_top_k(p: pd.DataFrame, detector: str, k: int = 20, dates=None, store_id=None,
-               extra_cols: list[str] | None = None, fill_short_lists: bool = True,
-               list_priority_cfg: dict | None = None,
-               list_strata_cfg: dict | None = None,
-               fp_demote_cfg: dict | None = None) -> pd.DataFrame:
+def rank_top_k(
+    p: pd.DataFrame,
+    detector: str,
+    k: int = 20,
+    dates=None,
+    store_id=None,
+    extra_cols: list[str] | None = None,
+    fill_short_lists: bool = True,
+    list_priority_cfg: dict | None = None,
+    list_strata_cfg: dict | None = None,
+    fp_demote_cfg: dict | None = None,
+) -> pd.DataFrame:
     from .fp_demote import apply_fp_demote
     from .list_priority import apply_list_priority
     from .list_strata import apply_list_strata
@@ -142,9 +188,7 @@ def rank_top_k(p: pd.DataFrame, detector: str, k: int = 20, dates=None, store_id
                 fill = fill[fill["_fill_ord"].to_numpy() <= allow.to_numpy()].drop(columns=["_fill_ord"])
                 fill["list_tier"] = "fill"
                 # Ranks continue after preferred rows for that store-day.
-                already = taken.reindex(
-                    pd.MultiIndex.from_frame(fill[["date", "store_id"]]), fill_value=0
-                ).to_numpy()
+                already = taken.reindex(pd.MultiIndex.from_frame(fill[["date", "store_id"]]), fill_value=0).to_numpy()
                 fill["rank"] = already + fill.groupby(["date", "store_id"]).cumcount().to_numpy() + 1
                 ranked = pd.concat([ranked, fill], ignore_index=True)
 
@@ -153,9 +197,7 @@ def rank_top_k(p: pd.DataFrame, detector: str, k: int = 20, dates=None, store_id
     return ranked
 
 
-_PAD_REASON = (
-    "STORE_CLOSED_PAD: store-wide silence that day; slot filled only for the 20-check budget"
-)
+_PAD_REASON = "STORE_CLOSED_PAD: store-wide silence that day; slot filled only for the 20-check budget"
 
 
 def ensure_k_per_store_day(
@@ -176,7 +218,9 @@ def ensure_k_per_store_day(
         return ranked
     dates = [pd.Timestamp(d) for d in pd.to_datetime(pd.Series(list(dates))).unique()]
     stores = [str(s) for s in stores]
-    have = set(zip(pd.to_datetime(ranked["date"]), ranked["store_id"].astype(str))) if len(ranked) else set()
+    have = (
+        set(zip(pd.to_datetime(ranked["date"]), ranked["store_id"].astype(str), strict=False)) if len(ranked) else set()
+    )
     missing = [(d, s) for d in dates for s in stores if (d, s) not in have]
     if not missing:
         return ranked
@@ -266,6 +310,8 @@ def day_to_day_overlap(alerts: pd.DataFrame) -> dict:
         "n_consecutive_store_day_pairs": n_pairs,
         "mean_jaccard_overlap": round(float(np.mean(overlaps)), 4),
         "mean_share_new_skus": round(float(np.mean(new_shares)), 4),
-        "note": ("Jaccard = |list_t ∩ list_{t-1}| / |union| per store on consecutive calendar days. "
-                 "High overlap means sticky lists; high share_new means rotation."),
+        "note": (
+            "Jaccard = |list_t ∩ list_{t-1}| / |union| per store on consecutive calendar days. "
+            "High overlap means sticky lists; high share_new means rotation."
+        ),
     }

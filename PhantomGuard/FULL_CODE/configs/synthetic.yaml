@@ -97,6 +97,8 @@ training:
   min_base_rate: 0.2
   negative_sample_series: 3000
   reliable_negative_max_surprise: 2.0   # un-injected rows above this are not used as negatives
+  # Never overwrite FULL_CODE/models/shipped from synthetic / pytest runs.
+  ship_models: false
   # extra weight for rare positive rows: none | balanced (neg/pos) | a number | auto (try none and balanced,
   # keep the one with better average precision on injected validation episodes)
   class_weight: auto

@@ -1,4 +1,5 @@
 """Phase 1–2 list priority — multipliers only; no label I/O."""
+
 from __future__ import annotations
 
 import pandas as pd
@@ -9,21 +10,33 @@ from src.ranking import rank_top_k
 CFG_ON = {
     "enabled": True,
     "early_urgency": {
-        "enabled": True, "max_streak_days": 2, "min_base_rate": 1.0,
-        "min_surprise": 2.0, "velocity_bands": ["fast"], "score_mult": 1.15,
+        "enabled": True,
+        "max_streak_days": 2,
+        "min_base_rate": 1.0,
+        "min_surprise": 2.0,
+        "velocity_bands": ["fast"],
+        "score_mult": 1.15,
     },
     "promo_boost": {"enabled": True, "min_promo_days_in_streak": 2, "score_mult": 1.15},
     "slow_demote": {
-        "enabled": True, "velocity_band": "slow", "max_surprise": 1.5,
-        "max_streak_days": 10, "score_mult": 0.70,
+        "enabled": True,
+        "velocity_band": "slow",
+        "max_surprise": 1.5,
+        "max_streak_days": 10,
+        "score_mult": 0.70,
     },
 }
 
 
 def _row(**kw):
     base = {
-        "zero_streak": 2, "surprise": 3.0, "base_rate": 2.0, "velocity_band": "fast",
-        "promo_days_in_streak": 0, "score": 10.0, "risk_score": 50.0,
+        "zero_streak": 2,
+        "surprise": 3.0,
+        "base_rate": 2.0,
+        "velocity_band": "fast",
+        "promo_days_in_streak": 0,
+        "score": 10.0,
+        "risk_score": 50.0,
     }
     base.update(kw)
     return base
@@ -71,18 +84,36 @@ def test_rank_top_k_respects_priority_cfg():
     """Slow row has slightly higher raw score; early-urgency should still promote FAST."""
     rows = [
         {
-            "date": pd.Timestamp("2026-07-01"), "store_id": "S1", "sku_id": "SLOW",
-            "candidate": True, "score_x": 11.0, "risk_x": 55.0,
-            "zero_streak": 5, "surprise": 0.4, "base_rate": 0.1,
-            "velocity_band": "slow", "promo_days_in_streak": 0,
-            "peer_ratio_7": 1.0, "store_zero_share": 0.0, "est_value_missed": 0.0,
+            "date": pd.Timestamp("2026-07-01"),
+            "store_id": "S1",
+            "sku_id": "SLOW",
+            "candidate": True,
+            "score_x": 11.0,
+            "risk_x": 55.0,
+            "zero_streak": 5,
+            "surprise": 0.4,
+            "base_rate": 0.1,
+            "velocity_band": "slow",
+            "promo_days_in_streak": 0,
+            "peer_ratio_7": 1.0,
+            "store_zero_share": 0.0,
+            "est_value_missed": 0.0,
         },
         {
-            "date": pd.Timestamp("2026-07-01"), "store_id": "S1", "sku_id": "FAST",
-            "candidate": True, "score_x": 10.0, "risk_x": 50.0,
-            "zero_streak": 2, "surprise": 3.0, "base_rate": 2.0,
-            "velocity_band": "fast", "promo_days_in_streak": 0,
-            "peer_ratio_7": 1.0, "store_zero_share": 0.0, "est_value_missed": 0.0,
+            "date": pd.Timestamp("2026-07-01"),
+            "store_id": "S1",
+            "sku_id": "FAST",
+            "candidate": True,
+            "score_x": 10.0,
+            "risk_x": 50.0,
+            "zero_streak": 2,
+            "surprise": 3.0,
+            "base_rate": 2.0,
+            "velocity_band": "fast",
+            "promo_days_in_streak": 0,
+            "peer_ratio_7": 1.0,
+            "store_zero_share": 0.0,
+            "est_value_missed": 0.0,
         },
     ]
     df = pd.DataFrame(rows)

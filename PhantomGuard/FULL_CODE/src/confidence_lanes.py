@@ -3,6 +3,7 @@
 Uses rank + score percentiles within each store-day — NOT a calibrated P(empty).
 Official export `confidence` remains risk_score/100 unless evaluate.py rules change.
 """
+
 from __future__ import annotations
 
 from typing import Any
@@ -48,9 +49,7 @@ def assign_confidence_lanes(
         # Within store-day percentile of score (0=low, 1=high) — diagnostic only
         sc = pd.to_numeric(out[score_col], errors="coerce")
         out["score_pct_in_store_day"] = (
-            out.assign(_sc=sc)
-            .groupby(["date", "store_id"], sort=False)["_sc"]
-            .rank(pct=True, method="average")
+            out.assign(_sc=sc).groupby(["date", "store_id"], sort=False)["_sc"].rank(pct=True, method="average")
         )
     return out
 

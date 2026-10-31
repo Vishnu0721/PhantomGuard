@@ -1,7 +1,8 @@
 """Phase 2 — Write reports/false_positive_analysis.csv (+ reason summary).
 
-  py -3.11 scripts/run_fp_analysis.py --config configs/real.yaml
+py -3.11 scripts/run_fp_analysis.py --config configs/real.yaml
 """
+
 from __future__ import annotations
 
 import argparse
@@ -36,6 +37,7 @@ def main() -> int:
     if panel_path.exists() and panel_path.stat().st_size < 800_000_000:
         try:
             import duckdb
+
             q = f"""
             SELECT date, CAST(store_id AS VARCHAR) AS store_id, CAST(sku_id AS VARCHAR) AS sku_id,
                    risk_hybrid
@@ -47,25 +49,40 @@ def main() -> int:
             print(f"candidate load skipped: {exc}", file=sys.stderr)
 
     detail, summary = build_fp_analysis(
-        alerts, truth, candidates=candidates, start=args.start, end=args.end,
+        alerts,
+        truth,
+        candidates=candidates,
+        start=args.start,
+        end=args.end,
     )
     out_dir = paths.reports
     out_dir.mkdir(parents=True, exist_ok=True)
     detail_path = out_dir / "false_positive_analysis.csv"
     # Keep a manageable column set
     prefer = [
-        "error_type", "date", "store_id", "sku_id", "rank", "is_hit",
-        "reasons", "short_reason", "risk_score", "score", "product_name",
-        "peer_ratio_7", "zero_streak", "surprise", "velocity_band",
+        "error_type",
+        "date",
+        "store_id",
+        "sku_id",
+        "rank",
+        "is_hit",
+        "reasons",
+        "short_reason",
+        "risk_score",
+        "score",
+        "product_name",
+        "peer_ratio_7",
+        "zero_streak",
+        "surprise",
+        "velocity_band",
     ]
-    cols = [c for c in prefer if c in detail.columns] + [
-        c for c in detail.columns if c not in prefer
-    ]
+    cols = [c for c in prefer if c in detail.columns] + [c for c in detail.columns if c not in prefer]
     detail[cols].to_csv(detail_path, index=False)
     reasons = reason_breakdown(detail[detail["error_type"] == "false_positive_in_tail"] if len(detail) else detail)
     reasons.to_csv(out_dir / "false_positive_reason_breakdown.csv", index=False)
     (out_dir / "false_positive_analysis_summary.json").write_text(
-        json.dumps(summary, indent=2) + "\n", encoding="utf-8",
+        json.dumps(summary, indent=2) + "\n",
+        encoding="utf-8",
     )
     print(json.dumps(summary, indent=2))
     print(f"Wrote {detail_path} ({len(detail)} rows)")

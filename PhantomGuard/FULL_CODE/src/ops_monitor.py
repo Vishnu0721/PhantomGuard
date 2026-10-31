@@ -2,9 +2,10 @@
 
 Used by nightly_ops and optional REST /health. Never mutates ranking outputs.
 """
+
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -14,8 +15,8 @@ from .utils import read_json
 def _age_hours(path: Path) -> float | None:
     if not path.exists():
         return None
-    mtime = datetime.fromtimestamp(path.stat().st_mtime, tz=timezone.utc)
-    return (datetime.now(timezone.utc) - mtime).total_seconds() / 3600.0
+    mtime = datetime.fromtimestamp(path.stat().st_mtime, tz=UTC)
+    return (datetime.now(UTC) - mtime).total_seconds() / 3600.0
 
 
 def error_budget(
@@ -57,7 +58,7 @@ def build_health_snapshot(
     steps: list | None = None,
     extra: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    now = datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+    now = datetime.now(UTC).replace(microsecond=0).isoformat()
     age = _age_hours(alerts_path)
     missing = not alerts_path.exists()
     stale = bool(missing or (age is not None and age > max(float(sla_hours) * 1.5, 36)))
@@ -78,8 +79,7 @@ def build_health_snapshot(
         "sla_hours": float(sla_hours),
         "alerts_age_hours": None if age is None else round(age, 2),
         "panel_age_hours": (
-            None if panel_path is None or _age_hours(panel_path) is None
-            else round(float(_age_hours(panel_path)), 2)  # type: ignore[arg-type]
+            None if panel_path is None or _age_hours(panel_path) is None else round(float(_age_hours(panel_path)), 2)  # type: ignore[arg-type]
         ),
         "sla": sla,
         "error_budget": budget,

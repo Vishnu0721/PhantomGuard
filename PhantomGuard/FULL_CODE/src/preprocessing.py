@@ -7,6 +7,7 @@ Rules:
 * receipts are only *inferred* from recorded stock changes and labelled as such;
 * no assortment or stock-movement data is invented.
 """
+
 from __future__ import annotations
 
 import numpy as np
@@ -104,11 +105,17 @@ def build_panel(tables: dict, cfg: dict) -> pd.DataFrame:
         # Official TalentAP parquet is already a full store×SKU×day grid — avoid rebuilding it.
         panel = sales.merge(inv, on=KEY, how="inner", copy=False)
         if len(panel) != len(sales):
-            log.warning("complete_daily_panel set but sales/inventory keys differ after dedupe; "
-                        "falling back to full grid rebuild")
+            log.warning(
+                "complete_daily_panel set but sales/inventory keys differ after dedupe; "
+                "falling back to full grid rebuild"
+            )
         else:
-            series = (panel[["store_id", "sku_id"]].drop_duplicates()
-                      .sort_values(["store_id", "sku_id"]).reset_index(drop=True))
+            series = (
+                panel[["store_id", "sku_id"]]
+                .drop_duplicates()
+                .sort_values(["store_id", "sku_id"])
+                .reset_index(drop=True)
+            )
             n_s, n_d = len(series), len(dates)
             sid = series.reset_index().rename(columns={"index": "series_id"})
             panel = panel.merge(sid, on=["store_id", "sku_id"], how="left")
@@ -117,14 +124,20 @@ def build_panel(tables: dict, cfg: dict) -> pd.DataFrame:
             used_complete = True
 
     if not used_complete:
-        series = (pd.concat([sales[["store_id", "sku_id"]], inv[["store_id", "sku_id"]]])
-                  .drop_duplicates().sort_values(["store_id", "sku_id"]).reset_index(drop=True))
+        series = (
+            pd.concat([sales[["store_id", "sku_id"]], inv[["store_id", "sku_id"]]])
+            .drop_duplicates()
+            .sort_values(["store_id", "sku_id"])
+            .reset_index(drop=True)
+        )
         n_s, n_d = len(series), len(dates)
-        panel = pd.DataFrame({
-            "store_id": np.repeat(series["store_id"].to_numpy(), n_d),
-            "sku_id": np.repeat(series["sku_id"].to_numpy(), n_d),
-            "date": np.tile(dates.to_numpy(), n_s),
-        })
+        panel = pd.DataFrame(
+            {
+                "store_id": np.repeat(series["store_id"].to_numpy(), n_d),
+                "sku_id": np.repeat(series["sku_id"].to_numpy(), n_d),
+                "date": np.tile(dates.to_numpy(), n_s),
+            }
+        )
         panel = panel.merge(sales, on=KEY, how="left").merge(inv, on=KEY, how="left")
         panel["series_id"] = np.repeat(np.arange(n_s), n_d).astype(np.int32)
 
@@ -172,8 +185,11 @@ def build_panel(tables: dict, cfg: dict) -> pd.DataFrame:
     # master data (optional)
     products = tables.get("products")
     if products is not None:
-        cols = [c for c in ("sku_id", "product_name", "brand", "category", "subcategory", "pack_size", "unit_price")
-                if c in products.columns]
+        cols = [
+            c
+            for c in ("sku_id", "product_name", "brand", "category", "subcategory", "pack_size", "unit_price")
+            if c in products.columns
+        ]
         panel = panel.merge(products[cols].drop_duplicates("sku_id"), on="sku_id", how="left")
     for c, default in (("product_name", None), ("category", "Unknown"), ("unit_price", np.nan)):
         if c not in panel.columns:
@@ -182,18 +198,38 @@ def build_panel(tables: dict, cfg: dict) -> pd.DataFrame:
     panel["category"] = panel["category"].fillna("Unknown")
     stores = tables.get("stores")
     if stores is not None:
-        cols = [c for c in ("store_id", "store_name", "format", "city_tier", "size_sqft", "city", "state")
-                if c in stores.columns]
+        cols = [
+            c
+            for c in ("store_id", "store_name", "format", "city_tier", "size_sqft", "city", "state")
+            if c in stores.columns
+        ]
         panel = panel.merge(stores[cols].drop_duplicates("store_id"), on="store_id", how="left")
     if "store_name" not in panel.columns:
         panel["store_name"] = panel["store_id"]
     panel["store_name"] = panel["store_name"].fillna(panel["store_id"])
 
     panel = panel.sort_values(["series_id", "date"], kind="stable").reset_index(drop=True)
-    for c in ("store_id", "sku_id", "category", "product_name", "store_name", "brand", "subcategory", "pack_size",
-              "city", "state", "format"):
+    for c in (
+        "store_id",
+        "sku_id",
+        "category",
+        "product_name",
+        "store_name",
+        "brand",
+        "subcategory",
+        "pack_size",
+        "city",
+        "state",
+        "format",
+    ):
         if c in panel.columns:
             panel[c] = panel[c].astype("category")
-    log.info("Panel built: %d rows (%d series x %d days); observed sales %.2f%%, valid inventory %.2f%%",
-             len(panel), n_s, n_d, 100 * panel["sales_observed"].mean(), 100 * panel["inventory_valid"].mean())
+    log.info(
+        "Panel built: %d rows (%d series x %d days); observed sales %.2f%%, valid inventory %.2f%%",
+        len(panel),
+        n_s,
+        n_d,
+        100 * panel["sales_observed"].mean(),
+        100 * panel["inventory_valid"].mean(),
+    )
     return panel

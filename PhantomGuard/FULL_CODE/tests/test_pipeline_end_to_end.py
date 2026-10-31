@@ -100,9 +100,19 @@ def test_official_evaluator_if_present(tiny_cfg, run_meta, tmp_path):
     sub[["date", "store_id", "sku_id", "rank", "confidence", "reason"]].to_csv(sub_path, index=False)
     out_json = tmp_path / "score.json"
     proc = subprocess.run(
-        [sys.executable, str(evaluator),
-         "--submission", str(sub_path), "--truth", str(truth_path), "--out", str(out_json)],
-        capture_output=True, text=True, cwd=str(ROOT),
+        [
+            sys.executable,
+            str(evaluator),
+            "--submission",
+            str(sub_path),
+            "--truth",
+            str(truth_path),
+            "--out",
+            str(out_json),
+        ],
+        capture_output=True,
+        text=True,
+        cwd=str(ROOT),
     )
     assert proc.returncode == 0, proc.stdout + proc.stderr
     assert out_json.exists()

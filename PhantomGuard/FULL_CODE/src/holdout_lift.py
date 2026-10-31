@@ -2,6 +2,7 @@
 
 Compares audit confirmation rates. Does not change ranking. Requires inspections logged.
 """
+
 from __future__ import annotations
 
 from typing import Any
@@ -32,9 +33,7 @@ def measure_holdout_lift(
     aud["sku_id"] = aud["sku_id"].astype(str)
     aud["alert_date"] = aud["alert_date"].astype(str).str[:10]
     if "id" in aud.columns:
-        aud = aud.sort_values("id").groupby(
-            ["alert_date", "store_id", "sku_id"], as_index=False
-        ).tail(1)
+        aud = aud.sort_values("id").groupby(["alert_date", "store_id", "sku_id"], as_index=False).tail(1)
 
     merged = a.merge(
         aud[["alert_date", "store_id", "sku_id", "outcome"]],
