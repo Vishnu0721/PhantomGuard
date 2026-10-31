@@ -55,6 +55,7 @@ from components.ui import (
 )
 
 from src.alert_clarity import manager_brief
+from src.egi import egi_enabled, investigate_alert
 from src.shrink_review import latest_count_snapshot
 
 user = require_authentication()
@@ -241,6 +242,81 @@ with st.container(key="card_brief"):
         f"</div>",
         unsafe_allow_html=True,
     )
+
+# EGI Phase 2 — evidence-grounded investigation (rules only; never mutates Top-20)
+if egi_enabled(cfg):
+    with st.expander("Evidence-grounded investigation (advisory)", expanded=False):
+        try:
+            alert_src = alert.iloc[0] if len(alert) else row
+            audits_all = get_audit_store().all()
+            dual_pending = False
+            vru_id = None
+            try:
+                from components.data import get_dual_count_store, get_vru_store
+                from src.vru import vru_enabled as _vru_on
+
+                gate = get_dual_count_store().pending_for(day.strftime("%Y-%m-%d"), store, sku)
+                dual_pending = gate is not None
+                if _vru_on(cfg):
+                    latest = get_vru_store().latest_for(day.strftime("%Y-%m-%d"), store, sku)
+                    if latest and latest.get("status") == "issued":
+                        vru_id = latest.get("certificate_id")
+            except Exception:
+                dual_pending = False
+                vru_id = None
+
+            eg = investigate_alert(
+                alert_src,
+                series=s,
+                audits=audits_all if len(audits_all) else None,
+                day=day,
+                cfg=cfg,
+                dual_pending=dual_pending,
+                vru_certificate_id=vru_id,
+            )
+            st.caption(eg.get("honesty_note") or "")
+            primary = (eg.get("next_checks") or {}).get("primary") or {}
+            if primary:
+                st.info(
+                    f"**Next discriminating check:** {primary.get('label')} — {primary.get('reason')}"
+                )
+            hyps = eg.get("hypotheses") or []
+            if hyps:
+                st.markdown("**Hypotheses** (unconfirmed · citations required)")
+                for h in hyps:
+                    cites = ", ".join(h.get("cited_evidence_ids") or [])[:180]
+                    miss = ", ".join(h.get("missing_evidence") or [])[:120]
+                    st.markdown(
+                        f"- `{h.get('status')}` **{html.escape(str(h.get('label') or ''))}**  \n"
+                        f"  cites: `{html.escape(cites)}`  \n"
+                        f"  missing: `{html.escape(miss)}`"
+                    )
+            pack = eg.get("pack") or {}
+            ev = pack.get("evidence") or []
+            if ev:
+                with st.expander(f"Evidence pack ({len(ev)} items)", expanded=False):
+                    show = pd.DataFrame(
+                        [
+                            {
+                                "id": e.get("evidence_id"),
+                                "type": e.get("type"),
+                                "label": e.get("label"),
+                                "value": str(e.get("value"))[:80],
+                                "date": e.get("date"),
+                                "note": e.get("note") or "",
+                            }
+                            for e in ev
+                        ]
+                    )
+                    st.dataframe(show, hide_index=True, width="stretch", height=260)
+            checks = (eg.get("next_checks") or {}).get("checks") or []
+            if len(checks) > 1:
+                st.caption("Other checks: " + " · ".join(c.get("label") for c in checks[1:4]))
+            st.caption(
+                f"EGI {eg.get('policy_version')} · LLM off · does not change ranking / P@20"
+            )
+        except Exception as exc:
+            st.caption(f"EGI unavailable: {exc}")
 
 with st.container(key="card_history"):
     section("Sales vs stock", "blue sold · teal expected · orange stock (right axis)")

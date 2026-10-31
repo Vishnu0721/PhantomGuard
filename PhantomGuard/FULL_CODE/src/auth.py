@@ -733,6 +733,147 @@ class IdentityStore:
             }
         return settings, None
 
+    def attempt_password_login(
+        self,
+        email: str,
+        password: str,
+        *,
+        role_intent: str | None = None,
+        ip_hint: str | None = None,
+    ) -> dict[str, Any]:
+        """Password login with explicit status (for UI). Never returns password hashes.
+
+        ok=True → includes user payload with session_id.
+        ok=False → code in {empty, locked, bad_credentials, role_mismatch, retired_role, error}.
+        """
+        email = (email or "").strip().lower()
+        password = password or ""
+        role_intent = (role_intent or "").strip() or None
+        if not email or not password:
+            return {"ok": False, "code": "empty", "message": "Enter email and password."}
+        if role_intent is not None and role_intent not in ROLES:
+            return {
+                "ok": False,
+                "code": "role_mismatch",
+                "message": "Choose Administrator or Store Manager.",
+            }
+
+        try:
+            with closing(self._conn()) as con:
+                if self._is_locked(con, email):
+                    self._log(con, action="login.locked", detail=email[:80])
+                    con.execute(
+                        "INSERT INTO login_attempts (email, attempted_at, success, ip_hint) VALUES (?,?,0,?)",
+                        (email, _iso(_utc_now()), (ip_hint or "")[:64]),
+                    )
+                    con.commit()
+                    return {
+                        "ok": False,
+                        "code": "locked",
+                        "message": "Too many failed attempts. Try again in a few minutes.",
+                    }
+                row = con.execute(
+                    "SELECT id, password_hash, is_active FROM users WHERE email = ?",
+                    (email,),
+                ).fetchone()
+                creds_ok = False
+                user_id = None
+                if row is not None and int(row["is_active"]) == 1:
+                    user_id = row["id"]
+                    creds_ok = verify_password(password, row["password_hash"])
+                if not creds_ok or user_id is None:
+                    con.execute(
+                        "INSERT INTO login_attempts (email, attempted_at, success, ip_hint) VALUES (?,?,0,?)",
+                        (email, _iso(_utc_now()), (ip_hint or "")[:64]),
+                    )
+                    self._log(con, action="login.failure", detail=email[:80])
+                    con.commit()
+                    return {
+                        "ok": False,
+                        "code": "bad_credentials",
+                        "message": "Sign-in failed. Check email and password.",
+                    }
+                payload = self._user_payload(con, user_id)
+                if not payload:
+                    con.execute(
+                        "INSERT INTO login_attempts (email, attempted_at, success, ip_hint) VALUES (?,?,0,?)",
+                        (email, _iso(_utc_now()), (ip_hint or "")[:64]),
+                    )
+                    self._log(con, action="login.failure", detail=email[:80])
+                    con.commit()
+                    return {
+                        "ok": False,
+                        "code": "bad_credentials",
+                        "message": "Sign-in failed. Check email and password.",
+                    }
+                if role_intent and payload.get("role") != role_intent:
+                    con.execute(
+                        "INSERT INTO login_attempts (email, attempted_at, success, ip_hint) VALUES (?,?,0,?)",
+                        (email, _iso(_utc_now()), (ip_hint or "")[:64]),
+                    )
+                    self._log(
+                        con,
+                        action="login.role_mismatch",
+                        actor_user_id=user_id,
+                        detail=f"{email[:60]} intent={role_intent}",
+                    )
+                    con.commit()
+                    actual = ROLE_LABELS.get(str(payload.get("role") or ""), "another role")
+                    return {
+                        "ok": False,
+                        "code": "role_mismatch",
+                        "message": (
+                            f"This account is registered as {actual}. "
+                            "Choose that role under “Sign in as”, then try again."
+                        ),
+                        "actual_role": payload.get("role"),
+                    }
+                if payload.get("role") not in ROLES:
+                    con.execute(
+                        "INSERT INTO login_attempts (email, attempted_at, success, ip_hint) VALUES (?,?,0,?)",
+                        (email, _iso(_utc_now()), (ip_hint or "")[:64]),
+                    )
+                    self._log(
+                        con,
+                        action="login.retired_role",
+                        actor_user_id=user_id,
+                        detail=f"{email[:60]} role={payload.get('role')}",
+                    )
+                    con.commit()
+                    return {
+                        "ok": False,
+                        "code": "retired_role",
+                        "message": "This account’s role is retired. Ask an administrator to reassign it.",
+                    }
+                session_id = secrets.token_urlsafe(32)
+                now = _utc_now()
+                exp = now + timedelta(hours=self.session_hours)
+                con.execute(
+                    "INSERT INTO sessions (session_id, user_id, created_at, expires_at) VALUES (?,?,?,?)",
+                    (session_id, user_id, _iso(now), _iso(exp)),
+                )
+                con.execute(
+                    "INSERT INTO login_attempts (email, attempted_at, success, ip_hint) VALUES (?,?,1,?)",
+                    (email, _iso(_utc_now()), (ip_hint or "")[:64]),
+                )
+                self._log(
+                    con,
+                    action="login.success",
+                    actor_user_id=user_id,
+                    actor_role=payload.get("role"),
+                    detail=email[:80],
+                )
+                con.commit()
+                payload["session_id"] = session_id
+                payload["expires_at"] = _iso(exp)
+                return {"ok": True, "user": payload}
+        except Exception as exc:  # noqa: BLE001 — surface soft message; log detail
+            return {
+                "ok": False,
+                "code": "error",
+                "message": f"Sign-in unavailable ({type(exc).__name__}). Restart the app and try again.",
+            }
+
     def authenticate(
         self,
         email: str,
@@ -745,76 +886,12 @@ class IdentityStore:
 
         When role_intent is set, the account's assigned role must match (same rule as OTP).
         """
-        email = (email or "").strip().lower()
-        role_intent = (role_intent or "").strip() or None
-        with closing(self._conn()) as con:
-            if self._is_locked(con, email):
-                self._log(con, action="login.locked", detail=email[:80])
-                con.execute(
-                    "INSERT INTO login_attempts (email, attempted_at, success, ip_hint) VALUES (?,?,0,?)",
-                    (email, _iso(_utc_now()), (ip_hint or "")[:64]),
-                )
-                con.commit()
-                return None
-            row = con.execute(
-                "SELECT id, password_hash, is_active FROM users WHERE email = ?",
-                (email,),
-            ).fetchone()
-            ok = False
-            user_id = None
-            if row is not None and int(row["is_active"]) == 1:
-                user_id = row["id"]
-                ok = verify_password(password or "", row["password_hash"])
-            con.execute(
-                "INSERT INTO login_attempts (email, attempted_at, success, ip_hint) VALUES (?,?,?,?)",
-                (email, _iso(_utc_now()), 1 if ok else 0, (ip_hint or "")[:64]),
-            )
-            if not ok or user_id is None:
-                self._log(con, action="login.failure", detail=email[:80])
-                con.commit()
-                return None
-            payload = self._user_payload(con, user_id)
-            if not payload:
-                self._log(con, action="login.failure", detail=email[:80])
-                con.commit()
-                return None
-            if role_intent and payload.get("role") != role_intent:
-                self._log(
-                    con,
-                    action="login.role_mismatch",
-                    actor_user_id=user_id,
-                    detail=f"{email[:60]} intent={role_intent}",
-                )
-                con.commit()
-                return None
-            # Retired roles (e.g. former lp_manager) cannot sign in — admin must reassign.
-            if payload.get("role") not in ROLES:
-                self._log(
-                    con,
-                    action="login.retired_role",
-                    actor_user_id=user_id,
-                    detail=f"{email[:60]} role={payload.get('role')}",
-                )
-                con.commit()
-                return None
-            session_id = secrets.token_urlsafe(32)
-            now = _utc_now()
-            exp = now + timedelta(hours=self.session_hours)
-            con.execute(
-                "INSERT INTO sessions (session_id, user_id, created_at, expires_at) VALUES (?,?,?,?)",
-                (session_id, user_id, _iso(now), _iso(exp)),
-            )
-            self._log(
-                con,
-                action="login.success",
-                actor_user_id=user_id,
-                actor_role=payload.get("role"),
-                detail=email[:80],
-            )
-            con.commit()
-            payload["session_id"] = session_id
-            payload["expires_at"] = _iso(exp)
-            return payload
+        result = self.attempt_password_login(
+            email, password, role_intent=role_intent, ip_hint=ip_hint
+        )
+        if result.get("ok"):
+            return result.get("user")
+        return None
 
     def validate_session(self, session_id: str | None) -> dict[str, Any] | None:
         if not session_id:

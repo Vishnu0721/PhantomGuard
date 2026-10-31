@@ -44,6 +44,7 @@ def measure_innovation_day(
     official_p20: float | None = None,
     vru_summary: dict[str, Any] | None = None,
     count_budget_summary: dict[str, Any] | None = None,
+    egi_summary: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     day = pd.Timestamp(day).normalize()
     innov = (cfg or {}).get("innovations") or {}
@@ -168,6 +169,29 @@ def measure_innovation_day(
             if k in count_budget_summary and count_budget_summary[k] is not None:
                 cb_funnel[k] = count_budget_summary[k]
 
+    egi_c = innov.get("egi") or {}
+    egi_funnel: dict[str, Any] = {
+        "enabled": bool(egi_c.get("enabled", False)),
+        "llm_enabled": bool(egi_c.get("llm_enabled", False)),
+        "available": False,
+        "n_scored": 0,
+        "citation_valid_rate": None,
+        "insufficient_ledger_rate": None,
+        "note": "EGI ops metrics — not evaluate.py / P@20.",
+    }
+    if isinstance(egi_summary, dict):
+        egi_funnel["available"] = True
+        for k in (
+            "n_scored",
+            "citation_valid_rate",
+            "insufficient_ledger_rate",
+            "primary_check_rate",
+            "n_llm_used",
+            "n_llm_fallback_to_rules",
+        ):
+            if k in egi_summary and egi_summary[k] is not None:
+                egi_funnel[k] = egi_summary[k]
+
     return {
         "day": day.strftime("%Y-%m-%d"),
         "official_p20_locked": official_p20,
@@ -187,6 +211,7 @@ def measure_innovation_day(
         },
         "vru": vru_funnel,
         "count_budget": cb_funnel,
+        "egi": egi_funnel,
         "suppress_quality": suppress_quality,
         "guardrails": {
             "cspi_affects_submission": bool(cspi_cfg.get("affects_submission", False)),
@@ -195,6 +220,8 @@ def measure_innovation_day(
             "vru_affects_submission": bool(vru_cfg.get("affects_submission", False)),
             "count_budget_affects_ranking": bool(cb_cfg.get("affects_ranking", False)),
             "count_budget_affects_submission": bool(cb_cfg.get("affects_submission", False)),
+            "egi_affects_ranking": bool(egi_c.get("affects_ranking", False)),
+            "egi_affects_submission": bool(egi_c.get("affects_submission", False)),
             "note": "Innovation flags must stay false while pre70_lock is on.",
         },
     }

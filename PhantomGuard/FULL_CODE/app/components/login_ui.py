@@ -66,19 +66,33 @@ div[class*="st-key-pg_login_brand"] {
   justify-content:center !important; align-items:flex-start !important;
   box-sizing:border-box !important;
   position:relative; z-index:1;
-  overflow:hidden !important;
+  overflow:auto !important;
 }
-.pg-login-brand-mark {max-width:28rem; width:100%;}
-.pg-login-brand-mark .pg-logo img {width:48px; height:48px;}
+div[class*="st-key-pg_login_brand"] [data-testid="stElementContainer"],
+div[class*="st-key-pg_login_brand"] div[data-testid="element-container"],
+div[class*="st-key-pg_login_brand"] .element-container {
+  margin:0 !important; padding:0 !important;
+}
+.pg-login-brand-mark {
+  max-width:28rem; width:100%;
+  display:flex; flex-direction:column; align-items:flex-start;
+  position:relative; z-index:2;
+}
+.pg-login-brand-mark .pg-logo {margin:0 0 4px 0;}
+.pg-login-brand-mark .pg-logo img {width:48px; height:48px; display:block;}
 .pg-login-title {
   font-family:"Plus Jakarta Sans",sans-serif !important; font-weight:800;
-  font-size:clamp(1.6rem, 2.2vw, 2rem); letter-spacing:-0.03em; color:#0B1B33; margin:16px 0 0 0;
+  font-size:clamp(1.6rem, 2.2vw, 2rem); letter-spacing:-0.03em; color:#0B1B33;
+  margin:12px 0 0 0 !important; line-height:1.2;
 }
 .pg-login-tag {
-  color:#475569; font-size:1.02rem; line-height:1.55; margin-top:14px; max-width:34ch;
+  color:#475569; font-size:1.02rem; line-height:1.55;
+  margin:14px 0 0 0 !important; max-width:34ch;
 }
 .pg-login-foot {
-  color:#64748B; font-size:0.82rem; line-height:1.5; margin-top:1.5rem; max-width:38ch;
+  color:#64748B; font-size:0.82rem; line-height:1.5;
+  margin:18px 0 0 0 !important; max-width:38ch;
+  padding-top:14px; border-top:1px solid #CBD5E1;
 }
 
 div[class*="st-key-pg_login_form"] {
@@ -292,32 +306,43 @@ def _render_sign_in(*, bootstrap_hint: str | None = None) -> None:
         help="Password is default for all roles. Code sends a 6-digit OTP (existing accounts).",
     )
     role = _role_select("pg_login_role", label="Sign in as")
-    email = st.text_input(
-        "Email address",
-        placeholder="you@company.com",
-        autocomplete="username",
-        key="pg_login_email",
-    )
 
     if mode == "Password":
-        password = st.text_input(
-            "Password",
-            type="password",
-            autocomplete="current-password",
-            key="pg_login_password",
-        )
-        if st.button("Continue", type="primary", width="stretch", key="pg_login_password_btn"):
+        # st.form keeps email/password bound on submit (avoids empty-password races with buttons).
+        with st.form("pg_password_login_form", clear_on_submit=False):
+            email = st.text_input(
+                "Email address",
+                placeholder="you@company.com",
+                autocomplete="username",
+                key="pg_login_email",
+            )
+            password = st.text_input(
+                "Password",
+                type="password",
+                autocomplete="current-password",
+                key="pg_login_password",
+            )
+            submitted = st.form_submit_button("Continue", type="primary", width="stretch")
+        if submitted:
             store = get_identity_store()
-            user = store.authenticate(email, password, role_intent=role)
-            if not user:
-                st.error("Sign-in failed. Check email, password, and role.")
+            result = store.attempt_password_login(email, password, role_intent=role)
+            if not result.get("ok"):
+                st.error(result.get("message") or "Sign-in failed.")
             else:
-                _complete_login(user)
+                _complete_login(result["user"])
         if st.button("Forgot password?", key="pg_goto_forgot"):
-            st.session_state["pg_reset_email"] = (email or "").strip().lower()
+            st.session_state["pg_reset_email"] = (
+                st.session_state.get("pg_login_email") or ""
+            ).strip().lower()
             st.session_state["pg_reset_role"] = role
             _set_view("forgot")
     else:
+        email = st.text_input(
+            "Email address",
+            placeholder="you@company.com",
+            autocomplete="username",
+            key="pg_login_email_otp",
+        )
         step = st.session_state.get("pg_otp_step", "email")
         if step == "email":
             if st.button("Send verification code", type="primary", width="stretch", key="pg_send_login_otp"):

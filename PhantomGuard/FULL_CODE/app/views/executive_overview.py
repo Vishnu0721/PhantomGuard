@@ -114,8 +114,8 @@ kpi_strip(
     ]
 )
 
-# Phase 5 — innovation metrics (CSPI / adaptive / VRU / count budget) — read-only; P@20 untouched
-with st.expander("Innovation metrics (CSPI · Adaptive · VRU · Count budget)", expanded=False):
+# Phase 5 — innovation metrics (CSPI / adaptive / VRU / count budget / EGI) — read-only; P@20 untouched
+with st.expander("Innovation metrics (CSPI · Adaptive · VRU · Count budget · EGI)", expanded=False):
     try:
         from src.innovation_metrics import load_locked_p20, measure_innovation_day
 
@@ -162,6 +162,23 @@ with st.expander("Innovation metrics (CSPI · Adaptive · VRU · Count budget)",
         except Exception:
             cb_sum = None
 
+        egi_sum = None
+        try:
+            from src.egi import egi_enabled as _egi_on
+            from src.egi.metrics import measure_egi_batch
+
+            if _egi_on(cfg) and len(alerts):
+                day_alerts = alerts[pd.to_datetime(alerts["date"]) == pd.Timestamp(day).normalize()]
+                egi_sum = measure_egi_batch(
+                    day_alerts.head(40) if len(day_alerts) else day_alerts,
+                    cfg=cfg,
+                    audits=store_db.all(),
+                    limit=40,
+                    official_p20=load_locked_p20(get_paths().reports),
+                )
+        except Exception:
+            egi_sum = None
+
         im = measure_innovation_day(
             day=day,
             alerts=alerts,
@@ -171,11 +188,13 @@ with st.expander("Innovation metrics (CSPI · Adaptive · VRU · Count budget)",
             official_p20=load_locked_p20(get_paths().reports),
             vru_summary=vru_sum,
             count_budget_summary=cb_sum,
+            egi_summary=egi_sum,
         )
         cspi_m = im.get("cspi") or {}
         ad_m = im.get("adaptive") or {}
         vru_m = im.get("vru") or {}
         cb_m = im.get("count_budget") or {}
+        egi_m = im.get("egi") or {}
         i1, i2, i3, i4 = st.columns(4)
         kpi(i1, "CSPI cases", f"{cspi_m.get('n_cases', 0)}", f"coverage {cspi_m.get('coverage_of_multi_store_quiet')}")
         kpi(i2, "Inspect now", f"{ad_m.get('n_inspect_now', 0)}", f"of {ad_m.get('n_alerts', 0)} alerts (advisory)")
@@ -221,6 +240,26 @@ with st.expander("Innovation metrics (CSPI · Adaptive · VRU · Count budget)",
                 "Count-now plan/done",
                 f"{cb_m.get('count_now_coverage')} / {cb_m.get('count_now_done_coverage')}",
                 "sample store on Overview · full slider on Priority Queue",
+            )
+        if egi_m.get("enabled"):
+            e1, e2, e3 = st.columns(3)
+            kpi(
+                e1,
+                "EGI scored",
+                f"{egi_m.get('n_scored', 0)}",
+                "sample alert keys · SKU Investigation panel",
+            )
+            kpi(
+                e2,
+                "Citation valid",
+                f"{egi_m.get('citation_valid_rate')}",
+                "hypotheses must cite pack evidence",
+            )
+            kpi(
+                e3,
+                "Ledger honesty",
+                f"{egi_m.get('insufficient_ledger_rate')}",
+                f"LLM {'on' if egi_m.get('llm_enabled') else 'off'} · no fake GRN",
             )
         sq = im.get("suppress_quality") or {}
         if sq.get("available"):

@@ -281,6 +281,7 @@ Detection stays locked. Labor plan feeds inspections. VRU closes the **control**
 | Another anomaly detector | Metric already strong; duplicates core product |
 | Chatbot that only explains scores | Experts dismiss; you already have reasons |
 | Full LLM counterfactual ledger | Pack has no GRN/adjust/return/transfer history |
+| EGI (Phases 0–5) | Evidence pack + rule hypotheses + opt-in LLM (off) + measure script; no fake ledger (`docs/EGI.md`) |
 | RFID / computer vision | Out of pack scope; capital-heavy |
 | Blind retrain unlocking pre70 | Risks collapsing ~79% → ~44% ladder models |
 | Auto write-off from ML score | LP / audit reject |

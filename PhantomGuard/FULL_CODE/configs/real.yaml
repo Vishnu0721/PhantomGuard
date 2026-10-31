@@ -350,6 +350,20 @@ innovations:
     min_budget_minutes: 15
     max_budget_minutes: 180
     policy_version: "count-budget-1"
+  # EGI — Evidence-Grounded Investigation (ops/advisory). See docs/EGI.md.
+  # Rules-only through Phase 2. Never invent GRN/adjust/transfer. Never set affects_* true.
+  egi:
+    enabled: true
+    affects_ranking: false
+    affects_submission: false
+    llm_enabled: false          # Phase 3: opt-in; needs API key; still citation-gated
+    llm_model: "gpt-4o-mini"
+    # llm_endpoint: optional OpenAI-compatible URL (default api.openai.com)
+    require_citations: true
+    max_hypotheses: 3
+    series_lookback_days: 28
+    residual_highlight_abs: 3.0 # |snapshot residual| flag threshold (units)
+    policy_version: "egi-1"
   # Phase 3 — CSPI close reasons already wire into adaptive (see cspi_store.close_reason).
   cspi_adaptive_bridge: true
   # Phase 4 — email digests (off until you opt in; use scripts/send_ops_digest.py).

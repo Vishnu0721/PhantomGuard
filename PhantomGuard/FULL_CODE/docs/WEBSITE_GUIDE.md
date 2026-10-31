@@ -28,4 +28,4 @@ Hidden test is organiser-scored — do not claim it equals public-dev.
 - Metric: official `evaluate.py` mean Precision@20 per store-day.  
 - Latest official lift: gated **protect8** fill (+0.52 pp vs prior 0.786855) without unlocking the pre-70 model.  
 - Confidence in CSV is ranking scale, not P(phantom).  
-- **Ops innovations** (not in Top-20): **VRU** — clearance certificate gates adjustment + replenishment unlock stub (`docs/VRU.md`). **Count Budget Optimizer** — advisory store-day labor plan with planned-vs-done (`docs/COUNT_BUDGET.md`). Full write-up: [`PROJECT_REPORT.md`](PROJECT_REPORT.md).
+- **Ops innovations** (not in Top-20): **VRU** (`docs/VRU.md`), **Count Budget** (`docs/COUNT_BUDGET.md`), **EGI** evidence/hypotheses/next-check (`docs/EGI.md`; LLM opt-in off by default; no fake ledger). Full write-up: [`PROJECT_REPORT.md`](PROJECT_REPORT.md).

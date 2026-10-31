@@ -103,83 +103,88 @@ div[class*="st-key-pg_nav_actions"] .stButton > button:hover {
   transform:translateY(-1px); box-shadow:0 8px 18px #2563eb33 !important;
 }
 
-/* —— Hero —— */
+/* —— Hero —— brand · headline · one line · CTAs · visual */
 .pg-hero {
-  display:grid; grid-template-columns:minmax(0,1.05fr) minmax(0,0.95fr);
-  gap:clamp(20px, 3vw, 40px); align-items:center;
-  padding:18px 0 28px; width:100%;
+  display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr);
+  gap:clamp(32px, 5vw, 64px); align-items:center;
+  padding:28px 0 8px; width:100%;
+  overflow:hidden;
 }
-.pg-hero > div:first-child {animation:pg-fade-up .55s ease .05s both;}
-.pg-hero > .pg-viz {animation:pg-fade-up .6s ease .12s both, pg-float 5.5s ease-in-out 0.8s infinite;}
+.pg-hero-copy {
+  min-width:0; max-width:100%; position:relative; z-index:2;
+  animation:pg-fade-up .55s ease .05s both;
+  display:flex; flex-direction:column; gap:0;
+}
+.pg-hero-visual {
+  min-width:0; max-width:100%; position:relative; z-index:1;
+  animation:pg-fade-up .6s ease .12s both;
+}
 .pg-kicker {
-  display:inline-block; font-size:0.75rem; font-weight:800; letter-spacing:0.06em;
-  text-transform:uppercase; color:#2563EB; margin-bottom:12px;
+  display:inline-block; font-size:0.72rem; font-weight:800; letter-spacing:0.08em;
+  text-transform:uppercase; color:#2563EB; margin:0 0 16px 0;
 }
-.pg-hero h1 {
+.pg-hero h1, .pg-hero-copy h1 {
   font-family:"Plus Jakarta Sans",sans-serif; font-weight:800;
-  font-size:clamp(2rem, 4.2vw, 3.15rem); line-height:1.1; letter-spacing:-0.03em;
-  margin:0 0 14px 0; color:#0B1B33; max-width:18ch;
+  font-size:clamp(1.85rem, 3.4vw, 2.75rem); line-height:1.12; letter-spacing:-0.03em;
+  margin:0 0 16px 0; color:#0B1B33; max-width:14ch;
 }
-.pg-hero p.lead {
-  color:#64748B; font-size:1.05rem; line-height:1.55; max-width:46ch; margin:0 0 8px 0;
-}
-.pg-points {display:flex; gap:14px; flex-wrap:wrap; margin:16px 0 4px;}
-.pg-points span {
-  color:#047857; font-size:0.88rem; font-weight:700;
-  display:inline-flex; align-items:center; gap:6px;
-}
-.pg-points span::before {
-  content:""; width:8px; height:8px; border-radius:50%; background:#10B981; display:inline-block;
+.pg-hero p.lead, .pg-hero-copy p.lead {
+  color:#64748B; font-size:1.05rem; line-height:1.5; max-width:32ch;
+  margin:0 0 28px 0;
 }
 
-/* Hero visual — system shelf mock (dominant right plane) */
+/* Hero visual — quieter product mock */
 .pg-viz {
-  background:#fff; border:1px solid #E2E8F0; border-radius:20px; padding:16px 16px 14px;
-  box-shadow:0 16px 48px #0b183014; width:100%;
-  will-change:transform;
+  background:#fff; border:1px solid #E2E8F0; border-radius:20px; padding:18px;
+  box-shadow:0 16px 48px #0b183014; width:100%; max-width:100%;
+  box-sizing:border-box; overflow:hidden;
+  animation:pg-float 5.5s ease-in-out 0.8s infinite;
 }
 .pg-viz:hover {animation-play-state:paused;}
-.pg-viz-tabs {display:flex; gap:8px; margin-bottom:12px;}
+.pg-viz-tabs {display:flex; gap:8px; margin-bottom:14px;}
 .pg-viz-tabs span {
   font-size:0.78rem; font-weight:700; padding:6px 12px; border-radius:999px; color:#64748B;
-  border:1px solid #E2E8F0; background:#F8FAFC; transition:background .15s, color .15s, border-color .15s;
+  border:1px solid #E2E8F0; background:#F8FAFC;
 }
 .pg-viz-tabs span.on {background:#EFF6FF; border-color:#BFDBFE; color:#1D4ED8;}
 .pg-viz-grid {
-  display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px;
+  display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px;
 }
 .pg-sku {
-  border:1px solid #E2E8F0; border-radius:12px; padding:10px 10px 8px; background:#F8FAFC;
-  min-height:72px; transition:transform .15s ease, border-color .15s;
+  border:1px solid #E2E8F0; border-radius:12px; padding:12px; background:#F8FAFC;
+  min-height:76px;
 }
-.pg-sku:hover {transform:translateY(-2px);}
 .pg-sku.ghost {
   background:#EFF6FF; border-color:#93C5FD;
-  box-shadow:inset 0 0 0 1px #BFDBFE;
   animation:pg-ghost-glow 2.8s ease-in-out infinite;
 }
-.pg-sku.ghost:nth-child(3) {animation-delay:.4s;}
-.pg-sku.ghost:nth-child(6) {animation-delay:.8s;}
-.pg-sku .nm {font-size:0.78rem; font-weight:700; color:#0B1B33; margin:0 0 4px;}
-.pg-sku .qty {font-size:1.15rem; font-weight:800; color:#0B1B33; letter-spacing:-0.02em;}
+.pg-sku .nm {font-size:0.8rem; font-weight:700; color:#0B1B33; margin:0 0 6px;}
+.pg-sku .qty {font-size:1.25rem; font-weight:800; color:#0B1B33; letter-spacing:-0.02em;}
 .pg-sku.ghost .qty {color:#1D4ED8;}
-.pg-sku .hint {font-size:0.68rem; color:#64748B; margin-top:2px;}
+.pg-sku .hint {font-size:0.7rem; color:#64748B; margin-top:4px;}
 .pg-viz-foot {
-  margin-top:12px; padding:10px 12px; border-radius:12px; background:#0B1B33; color:#E2E8F0;
-  font-size:0.82rem; line-height:1.4;
+  margin-top:14px; padding:12px 14px; border-radius:12px; background:#0B1B33; color:#E2E8F0;
+  font-size:0.84rem; line-height:1.35;
 }
 .pg-viz-foot strong {color:#fff;}
 
 div[class*="st-key-pg_cta_row"] {
-  margin:0.35rem 0 0.6rem !important; max-width:520px;
+  margin:0 0 1.75rem !important; max-width:420px;
   animation:pg-fade-up .55s ease .18s both;
 }
+div[class*="st-key-pg_cta_row"] [data-testid="stElementContainer"],
+div[class*="st-key-pg_cta_row"] .element-container {margin:0 !important;}
 div[class*="st-key-pg_cta_row"] .stButton > button {
   border-radius:12px !important; font-weight:700 !important; min-height:2.75rem;
   transition:transform .15s ease, box-shadow .15s ease !important;
 }
 div[class*="st-key-pg_cta_row"] .stButton > button:hover {
   transform:translateY(-2px); box-shadow:0 10px 22px #2563eb2e !important;
+}
+div[class*="st-key-pg_cta_row"] .stButton > button[kind="secondary"],
+div[class*="st-key-pg_cta_row"] button[data-testid="baseButton-secondary"] {
+  border:1px solid #E2E8F0 !important; background:#fff !important; color:#475569 !important;
+  font-weight:600 !important;
 }
 
 /* —— Sections —— */
@@ -279,19 +284,21 @@ div[class*="st-key-pg_cta_row"] .stButton > button:hover {
 
 @media (max-width:1100px) {
   .pg-detectors, .pg-ops {grid-template-columns:repeat(2,minmax(0,1fr));}
+  .pg-hero {gap:28px;}
+  .pg-hero-copy h1 {max-width:16ch; font-size:clamp(1.65rem, 3vw, 2.25rem);}
 }
 @media (max-width:900px) {
   .pg-hero, .pg-save {grid-template-columns:1fr;}
+  .pg-hero {overflow:visible; padding-top:16px;}
+  .pg-hero-copy h1 {max-width:18ch;}
+  .pg-viz {animation:none;}
   .pg-save-left {border-right:none; border-bottom:1px solid #E2E8F0;}
   .pg-nav {flex-wrap:wrap;}
   .pg-nav-links {order:3; width:100%; justify-content:flex-start;}
   div[class*="st-key-pg_nav_actions"] {margin-top:0.25rem !important;}
-  .pg-hero h1 {max-width:none;}
-  .pg-viz-grid {grid-template-columns:repeat(2,minmax(0,1fr));}
 }
 @media (max-width:560px) {
   .pg-detectors, .pg-ops {grid-template-columns:1fr;}
-  .pg-viz-grid {grid-template-columns:1fr 1fr;}
   div[class*="st-key-pg_cta_row"] {max-width:100%;}
 }
 </style>
@@ -334,53 +341,42 @@ def render_landing(*, smtp_ready: bool = False, mail_label: str | None = None) -
             st.session_state["pg_show_login"] = True
             st.rerun()
 
-    hero_copy, hero_viz = st.columns([1.05, 0.95], gap="large")
-    with hero_copy:
-        st.markdown(
-            """
-<div id="home">
-  <div class="pg-kicker">PhantomGuard</div>
-  <h1 style="font-family:'Plus Jakarta Sans',sans-serif;font-weight:800;letter-spacing:-0.03em;
-             color:#0B1B33;font-size:clamp(1.75rem,3.4vw,2.55rem);line-height:1.15;margin:8px 0 12px 0;
-             max-width:18ch">The shelf is empty. The system says 14 left.</h1>
-  <p class="lead" style="color:#475569;font-size:1.05rem;line-height:1.55;max-width:42ch;margin:0 0 14px 0">
-      Ghost stock is when records and reality disagree. PhantomGuard ranks the next shelf checks
-      for each store, explains why an item was flagged, and records inspections without silently
-      rewriting inventory history.
-  </p>
-  <div class="pg-points">
-      <span>Secure</span><span>Store-scoped</span><span>Human-in-the-loop</span>
+    # Hero budget: brand · one headline · one line · CTAs · one visual
+    st.markdown(
+        """
+<div class="pg-hero" id="home">
+  <div class="pg-hero-copy">
+    <div class="pg-kicker">PhantomGuard</div>
+    <h1>The shelf is empty. The system says 14 left.</h1>
+    <p class="lead">Daily Top-20 shelf checks when records and reality disagree.</p>
+  </div>
+  <div class="pg-hero-visual" aria-hidden="true">
+    <div class="pg-viz">
+      <div class="pg-viz-tabs"><span class="on">System view</span><span>Shelf view</span></div>
+      <div class="pg-viz-grid">
+        <div class="pg-sku ghost"><div class="nm">Oat milk</div><div class="qty">14</div><div class="hint">ghost risk</div></div>
+        <div class="pg-sku"><div class="nm">Basmati</div><div class="qty">6</div><div class="hint">ok</div></div>
+        <div class="pg-sku ghost"><div class="nm">Dark choc</div><div class="qty">9</div><div class="hint">ghost risk</div></div>
+        <div class="pg-sku"><div class="nm">Yogurt</div><div class="qty">11</div><div class="hint">ok</div></div>
+      </div>
+      <div class="pg-viz-foot"><strong>Oat milk</strong> · next: shelf count</div>
+    </div>
   </div>
 </div>
-            """,
-            unsafe_allow_html=True,
-        )
-        c1, c2 = st.columns([1.25, 1.05])
-        with c1:
-            if st.button("Sign in to workspace →", type="primary", width="stretch", key="pg_landing_cta"):
-                st.session_state["pg_show_login"] = True
-                st.rerun()
-        with c2:
-            if st.button("See how it works", width="stretch", key="pg_landing_tour"):
-                st.info("Scroll to **How it works** below — prioritize → explain → inspect → govern.")
-    with hero_viz:
-        st.markdown(
-            """
-<div class="pg-viz" aria-hidden="true">
-  <div class="pg-viz-tabs"><span class="on">System view</span><span>Shelf view</span></div>
-  <div class="pg-viz-grid">
-    <div class="pg-sku ghost"><div class="nm">Oat milk</div><div class="qty">14</div><div class="hint">ghost risk</div></div>
-    <div class="pg-sku"><div class="nm">Basmati</div><div class="qty">6</div><div class="hint">ok</div></div>
-    <div class="pg-sku ghost"><div class="nm">Dark choc</div><div class="qty">9</div><div class="hint">ghost risk</div></div>
-    <div class="pg-sku"><div class="nm">Shampoo</div><div class="qty">3</div><div class="hint">ok</div></div>
-    <div class="pg-sku"><div class="nm">Yogurt</div><div class="qty">11</div><div class="hint">ok</div></div>
-    <div class="pg-sku ghost"><div class="nm">Detergent</div><div class="qty">7</div><div class="hint">ghost risk</div></div>
-  </div>
-  <div class="pg-viz-foot"><strong>Oat milk:</strong> likely phantom · risk 94/100 · next action: shelf count</div>
-</div>
-            """,
-            unsafe_allow_html=True,
-        )
+        """,
+        unsafe_allow_html=True,
+    )
+    cta_left, _cta_spacer = st.columns([1, 1], gap="large")
+    with cta_left:
+        with st.container(key="pg_cta_row"):
+            c1, c2 = st.columns([1.15, 1])
+            with c1:
+                if st.button("Sign in →", type="primary", width="stretch", key="pg_landing_cta"):
+                    st.session_state["pg_show_login"] = True
+                    st.rerun()
+            with c2:
+                if st.button("How it works", width="stretch", key="pg_landing_tour"):
+                    st.info("Scroll to **How it works** — detect, explain, inspect, govern.")
 
     st.markdown(
         """

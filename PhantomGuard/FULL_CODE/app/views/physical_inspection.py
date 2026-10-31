@@ -235,6 +235,16 @@ with left, st.container(key="card_alert"):
         st.markdown(reasons_html(a["reasons"]), unsafe_allow_html=True)
 with right, st.container(key="card_form"):
     section("Inspection result", "outcome = what you found · action = what you did")
+    try:
+        from src.egi import egi_enabled, investigate_alert
+
+        if egi_enabled(get_config()):
+            _eg = investigate_alert(a, day=day, cfg=get_config())
+            _pri = ((_eg.get("next_checks") or {}).get("primary") or {}).get("label")
+            if _pri:
+                st.caption(f"EGI discriminating check (advisory): {_pri} — does not change ranking.")
+    except Exception:
+        pass
     # Default action suggestion from clarity helper — manager can change it.
     suggested = next_action(a)
     default_action_idx = 0
